@@ -1,4 +1,5 @@
-name: Deploy FIT TOGETHER
+                          name: Deploy FIT TOGETHER
+                          
 on:
   push:
     branches: [main]
@@ -27,7 +28,7 @@ jobs:
         with:
           node-version: 22
       - name: Unpack application source
-        run: unzip fit-together-source.zip -d site
+        run: unzip fit-together-source-4646a45.zip -d site
       - name: Install dependencies and build
         run: npm ci && npm run build
         working-directory: site
