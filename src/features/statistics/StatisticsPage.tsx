@@ -1,0 +1,6 @@
+import { Icon } from '../../shared/components/Icon'
+import { PageIntro } from '../../shared/components/PageIntro'
+
+export function StatisticsPage() {
+  return <><PageIntro eyebrow="ТВІЙ ШЛЯХ · КРОК ЗА КРОКОМ" title="Статистика" description="Усі маленькі кроки складуться у велику звичку." /><section className="stats-overview"><div className="stat-tile"><span className="stat-tile-icon"><Icon name="programs" /></span><strong>0</strong><span>завершених тренувань</span></div><div className="stat-tile"><span className="stat-tile-icon"><Icon name="clock" /></span><strong>0 <small>хв</small></strong><span>загальний час у русі</span></div><div className="stat-tile"><span className="stat-tile-icon"><Icon name="exercises" /></span><strong>0</strong><span>виконаних вправ</span></div></section><section className="panel history-panel"><div className="panel-heading"><div><p className="eyebrow">ТВОЇ ЗАНЯТТЯ</p><h2>Історія тренувань</h2></div><span className="history-calendar"><Icon name="statistics" size={19} /></span></div><div className="history-empty"><strong>Історія поки порожня</strong><p>Після завершеного тренування тут з’являться дата, програма та тривалість.</p><a className="subtle-link" href="#/programs">Обрати перше тренування <Icon name="arrow" size={15} /></a></div></section></>
+}
