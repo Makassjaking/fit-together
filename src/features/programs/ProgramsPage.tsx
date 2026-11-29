@@ -3,5 +3,12 @@ import { PageIntro } from '../../shared/components/PageIntro'
 import { ProgramCard } from '../../shared/components/ProgramCard'
 
 export function ProgramsPage() {
-  return <><PageIntro eyebrow="ТВІЙ РИТМ · ТВОЯ КОМАНДА" title="Тренування" description="Обери напрям, який пасує твоєму настрою. Кожна програма розрахована приблизно на 35–40 хвилин." /><section className="program-section program-list-section"><div className="program-grid">{programList.map((program) => <ProgramCard key={program.id} program={program} />)}</div><div className="notice-card"><span className="notice-mark">i</span><p>Детальний склад вправ і навантаження з’являться після погодження плану першого місяця.</p></div></section></>
+  return <>
+    <PageIntro eyebrow="ТВІЙ РИТМ · ТВОЯ КОМАНДА" title="Тренування" description="Три заняття на тиждень у помірному темпі. Оберіть програму, щоб побачити порядок вправ і розрахунок часу." />
+    <section className="program-section program-list-section">
+      <div className="program-grid">{programList.map((program) => <ProgramCard key={program.id} program={program} />)}</div>
+      <div className="notice-card"><span className="notice-mark">i</span><p>Рекомендований ритм: понеділок — A, середа — B, п’ятниця — C. Між заняттями — день без силового тренування для відновлення.</p></div>
+      <div className="program-month-note"><strong>Адаптація першого місяця</strong><span>Перші два тижні — довший відпочинок. На третьому й четвертому тижнях паузи поступово скорочуються, кількість підходів лишається однаковою.</span></div>
+    </section>
+  </>
 }
