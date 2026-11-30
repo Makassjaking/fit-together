@@ -3,6 +3,7 @@ import { exercisesById } from '../../data/exercises'
 import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise } from '../../data/programs'
 import { Icon } from '../../shared/components/Icon'
 import { playWorkoutCue, readAudioSettings, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
+import { createWorkoutHistoryRecord, readWorkoutHistory, saveWorkoutHistoryRecord } from '../history/workoutHistory'
 import {
   changeRepetitionCount, completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
   finishWorkoutEarly, formatWorkoutClock, isSetCountComplete, pauseWorkout, readWorkoutSession,
@@ -27,6 +28,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const [session, setSession] = useState<WorkoutSession | null>(readWorkoutSession)
   const [now, setNow] = useState(Date.now())
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const [historySaveError, setHistorySaveError] = useState<string | null>(null)
   const sessionRef = useRef(session)
   sessionRef.current = session
 
@@ -45,6 +47,11 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
       playWorkoutCue('workoutComplete')
       speakWorkoutText('Тренування завершено. Чудова робота!')
+      const record = createWorkoutHistoryRecord(next)
+      if (record) {
+        const result = saveWorkoutHistoryRecord(record)
+        setHistorySaveError(result.ok ? null : result.error)
+      }
     }
     sessionRef.current = next
     setSession(next)
@@ -63,6 +70,20 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       commit(pauseWorkout(latest, Date.now(), 'background'))
     }
   }, [commit])
+
+  useEffect(() => {
+    if (session?.stage !== 'complete') return
+    const record = createWorkoutHistoryRecord(session)
+    if (!record) return
+    const saved = readWorkoutHistory()
+    if (saved.error) {
+      setHistorySaveError(saved.error)
+      return
+    }
+    if (saved.records.some((item) => item.id === record.id)) return
+    const result = saveWorkoutHistoryRecord(record)
+    setHistorySaveError(result.ok ? null : result.error)
+  }, [session])
 
   useEffect(() => () => {
     const latest = sessionRef.current
@@ -151,7 +172,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   if (session?.stage === 'complete') {
     const completed = session.completedExerciseIds.map((id) => exercisesById[id]?.name).filter(Boolean)
     const skipped = session.skippedExerciseIds.length
-    return <main className="workout-shell"><WorkoutTopbar programId={session.programId} active={false} /><section className="workout-finish-card"><span className="workout-finish-mark"><Icon name="check" size={28} /></span><p className="eyebrow">{skipped ? 'ЗАНЯТТЯ ЗАВЕРШЕНО' : 'ЧУДОВА РОБОТА'}</p><h1>Тренування {program.letter}<br />{program.title}</h1><div className="workout-finish-stats"><div><strong>{completed.length} / {program.exercises.length}</strong><span>вправ завершено</span></div><div><strong>{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</strong><span>фактична тривалість</span></div></div><h2>Виконані вправи</h2>{completed.length ? <ul className="workout-finished-list">{completed.map((name) => <li key={name}><span aria-hidden="true">✓</span>{name}</li>)}</ul> : <p className="workout-empty-copy">Цього разу жодна вправа не була завершена повністю.</p>}{skipped > 0 && <p className="workout-skipped-note">Пропущено вправ: {skipped}. Підсумок збережеться до початку наступного заняття.</p>}<a className="button button-dark workout-start-button" href={`#/programs/${program.id}`} onClick={() => commit(null)}>Повернутися до програми</a></section></main>
+    return <main className="workout-shell"><WorkoutTopbar programId={session.programId} active={false} /><section className="workout-finish-card"><span className="workout-finish-mark"><Icon name="check" size={28} /></span><p className="eyebrow">{skipped ? 'ЗАНЯТТЯ ЗАВЕРШЕНО' : 'ЧУДОВА РОБОТА'}</p><h1>Тренування {program.letter}<br />{program.title}</h1><div className="workout-finish-stats"><div><strong>{completed.length} / {program.exercises.length}</strong><span>вправ завершено</span></div><div><strong>{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</strong><span>фактична тривалість</span></div></div><h2>Виконані вправи</h2>{completed.length ? <ul className="workout-finished-list">{completed.map((name) => <li key={name}><span aria-hidden="true">✓</span>{name}</li>)}</ul> : <p className="workout-empty-copy">Цього разу жодна вправа не була завершена повністю.</p>}{skipped > 0 && <p className="workout-skipped-note">Пропущено вправ: {skipped}.</p>}{historySaveError && <p className="workout-save-warning" role="status">{historySaveError} Підсумок цього заняття лишається доступним до початку наступного.</p>}<a className="button button-dark workout-start-button" href={`#/programs/${program.id}`} onClick={() => commit(null)}>Повернутися до програми</a></section></main>
   }
 
   if (!session || !activeSession) return null

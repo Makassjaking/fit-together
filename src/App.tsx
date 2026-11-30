@@ -11,6 +11,7 @@ import { StatisticsPage } from './features/statistics/StatisticsPage'
 import { AppShell, type AppSection } from './shared/components/AppShell'
 import { WorkoutPage } from './features/workout/WorkoutPage'
 import { readWorkoutSession, WORKOUT_SESSION_EVENT } from './features/workout/workoutSession'
+import { HistoryPage } from './features/history/HistoryPage'
 
 type Route = { section: AppSection | 'workout'; programId?: ProgramId; exerciseId?: string }
 
@@ -22,6 +23,7 @@ function readRoute(): Route {
   if (path[0] === 'exercises' && path[1] && Object.prototype.hasOwnProperty.call(exercisesById, path[1])) return { section: 'exercises', exerciseId: path[1] }
   if (path[0] === 'exercises') return { section: 'exercises' }
   if (path[0] === 'statistics') return { section: 'statistics' }
+  if (path[0] === 'history') return { section: 'history' }
   if (path[0] === 'settings') return { section: 'settings' }
   return { section: 'home' }
 }
@@ -51,6 +53,7 @@ function App() {
   else if (route.section === 'exercises' && route.exerciseId) page = <ExerciseDetailPage exercise={exercisesById[route.exerciseId]} />
   else if (route.section === 'exercises') page = <ExercisesPage />
   else if (route.section === 'statistics') page = <StatisticsPage />
+  else if (route.section === 'history') page = <HistoryPage />
   else page = <SettingsPage />
 
   const resumableWorkout = activeWorkout && activeWorkout.stage !== 'complete' ? activeWorkout : null

@@ -1,17 +1,21 @@
 import { programs, type Program, type ProgramId, type ProgramExercise } from '../../data/programs'
+import type { WorkoutSetResult } from '../history/workoutHistory'
 
 export type WorkoutStage = 'exercise' | 'rest' | 'paused' | 'complete'
 export type WorkoutCounts = number | { left: number; right: number }
 
 export type WorkoutSession = {
-  version: 1
+  version: 2
+  sessionId: string
   programId: ProgramId
   stage: WorkoutStage
   exerciseIndex: number
   setNumber: number
   counts: WorkoutCounts
   completedExerciseIds: string[]
+  partiallyCompletedExerciseIds: string[]
   skippedExerciseIds: string[]
+  completedSets: WorkoutSetResult[]
   startedAt: number
   finishedAt: number | null
   activeElapsedMs: number
@@ -31,9 +35,18 @@ export function readWorkoutSession(): WorkoutSession | null {
   try {
     const raw = window.localStorage.getItem(WORKOUT_STORAGE_KEY)
     if (!raw) return null
-    const value = JSON.parse(raw) as WorkoutSession
-    if (value.version !== 1 || !Object.prototype.hasOwnProperty.call(programs, value.programId) || !['exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
-    return value
+    const value = JSON.parse(raw) as Record<string, unknown>
+    const programId = value.programId
+    if ((value.version !== 1 && value.version !== 2) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
+    const parsed = value as unknown as Partial<WorkoutSession>
+    return {
+      ...parsed,
+      version: 2,
+      programId: programId as ProgramId,
+      sessionId: typeof value.sessionId === 'string' ? value.sessionId : `${programId}-${typeof value.startedAt === 'number' ? value.startedAt : Date.now()}`,
+      partiallyCompletedExerciseIds: Array.isArray(value.partiallyCompletedExerciseIds) ? value.partiallyCompletedExerciseIds : [],
+      completedSets: Array.isArray(value.completedSets) ? value.completedSets : [],
+    } as WorkoutSession
   } catch {
     return null
   }
@@ -59,9 +72,12 @@ function timerDeadline(plan: ProgramExercise, now: number) {
 
 export function createWorkoutSession(programId: ProgramId, now = Date.now()): WorkoutSession {
   const first = programs[programId].exercises[0]
+  const sessionId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? `${programId}-${crypto.randomUUID()}`
+    : `${programId}-${now}-${Math.random().toString(36).slice(2)}`
   return {
-    version: 1, programId, stage: 'exercise', exerciseIndex: 0, setNumber: 1, counts: emptyCounts(first),
-    completedExerciseIds: [], skippedExerciseIds: [], startedAt: now, finishedAt: null,
+    version: 2, sessionId, programId, stage: 'exercise', exerciseIndex: 0, setNumber: 1, counts: emptyCounts(first),
+    completedExerciseIds: [], partiallyCompletedExerciseIds: [], skippedExerciseIds: [], completedSets: [], startedAt: now, finishedAt: null,
     activeElapsedMs: 0, activeSince: now, timerEndsAt: timerDeadline(first, now), pausedRemainingMs: null,
     pausedFrom: null, pauseReason: null, restTarget: null,
   }
@@ -123,16 +139,23 @@ export function completeWorkoutSet(session: WorkoutSession, program: Program, no
   if (current.tracking.kind === 'repetitions' && !isSetCountComplete(session)) return session
 
   const lastSet = session.setNumber >= SETS_PER_EXERCISE
+  const completedSet: WorkoutSetResult = {
+    exerciseId: current.exerciseId,
+    setNumber: session.setNumber,
+    repetitions: current.tracking.kind === 'repetitions' ? session.counts : null,
+    durationSeconds: current.tracking.kind === 'timer' ? current.tracking.seconds : null,
+  }
+  const completedSets = [...(session.completedSets ?? []), completedSet]
   const completedExerciseIds = lastSet && !session.completedExerciseIds.includes(current.exerciseId)
     ? [...session.completedExerciseIds, current.exerciseId]
     : session.completedExerciseIds
-  if (lastSet && session.exerciseIndex === program.exercises.length - 1) return finalize({ ...session, completedExerciseIds }, now)
+  if (lastSet && session.exerciseIndex === program.exercises.length - 1) return finalize({ ...session, completedExerciseIds, completedSets }, now)
 
   const next = lastSet
     ? { exerciseIndex: session.exerciseIndex + 1, setNumber: 1 }
     : { exerciseIndex: session.exerciseIndex, setNumber: session.setNumber + 1 }
   return {
-    ...session, stage: 'rest', completedExerciseIds, restTarget: next,
+    ...session, stage: 'rest', completedExerciseIds, completedSets, restTarget: next,
     timerEndsAt: now + program.rests.weeks1to2 * 1000, pausedRemainingMs: null,
     counts: emptyCounts(program.exercises[next.exerciseIndex]),
   }
@@ -158,13 +181,19 @@ export function skipWorkoutStep(session: WorkoutSession, program: Program, now =
   if (session.stage !== 'exercise') return session
 
   const currentId = program.exercises[session.exerciseIndex].exerciseId
-  const skipped = session.completedExerciseIds.includes(currentId) ? session.skippedExerciseIds : [...session.skippedExerciseIds, currentId]
+  const hasCompletedSet = (session.completedSets ?? []).some((set) => set.exerciseId === currentId)
+  const partial = hasCompletedSet && !session.completedExerciseIds.includes(currentId)
+    ? [...new Set([...(session.partiallyCompletedExerciseIds ?? []), currentId])]
+    : session.partiallyCompletedExerciseIds ?? []
+  const skipped = session.completedExerciseIds.includes(currentId) || hasCompletedSet
+    ? session.skippedExerciseIds
+    : [...session.skippedExerciseIds, currentId]
   const nextIndex = session.exerciseIndex + 1
-  if (nextIndex >= program.exercises.length) return finalize(session, now, skipped)
+  if (nextIndex >= program.exercises.length) return finalize({ ...session, partiallyCompletedExerciseIds: partial }, now, skipped)
   const nextPlan = program.exercises[nextIndex]
   return {
     ...session, stage: 'exercise', exerciseIndex: nextIndex, setNumber: 1, counts: emptyCounts(nextPlan),
-    completedExerciseIds: session.completedExerciseIds, skippedExerciseIds: skipped,
+    completedExerciseIds: session.completedExerciseIds, partiallyCompletedExerciseIds: partial, skippedExerciseIds: skipped,
     timerEndsAt: timerDeadline(nextPlan, now), pausedRemainingMs: null, pausedFrom: null, pauseReason: null, restTarget: null,
   }
 }
@@ -174,7 +203,11 @@ export function finishWorkoutEarly(session: WorkoutSession, program: Program, no
     ? session.restTarget?.exerciseIndex ?? session.exerciseIndex
     : session.exerciseIndex
   const remaining = program.exercises.slice(firstUnfinishedIndex).map((exercise) => exercise.exerciseId)
-  return finalize(session, now, [...session.skippedExerciseIds, ...remaining.filter((id) => !session.completedExerciseIds.includes(id))])
+  const incomplete = remaining.filter((id) => !session.completedExerciseIds.includes(id))
+  const hasCompletedSet = (id: string) => (session.completedSets ?? []).some((set) => set.exerciseId === id)
+  const partial = [...new Set([...(session.partiallyCompletedExerciseIds ?? []), ...incomplete.filter(hasCompletedSet)])]
+  const skipped = [...new Set([...session.skippedExerciseIds, ...incomplete.filter((id) => !hasCompletedSet(id))])]
+  return finalize({ ...session, partiallyCompletedExerciseIds: partial }, now, skipped)
 }
 
 export function workoutProgress(session: WorkoutSession, program: Program, now = Date.now()) {
