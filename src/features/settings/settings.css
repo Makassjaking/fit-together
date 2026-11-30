@@ -1,0 +1,20 @@
+.audio-settings-panel{margin:0 0 14px;padding:21px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.audio-settings-heading{display:flex;align-items:center;gap:12px;padding-bottom:15px;border-bottom:1px solid #edf0e9}
+.audio-settings-heading .setting-icon{width:42px;height:42px}
+.audio-settings-heading .eyebrow{margin:0 0 4px}
+.audio-settings-heading h2{margin:0;color:#2f4135;font-size:20px;letter-spacing:-.045em}
+.audio-setting-row{min-height:69px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #edf0e9}
+.audio-setting-copy,.audio-volume-row>span:first-child{min-width:0;display:grid;gap:4px}
+.audio-setting-copy strong,.audio-volume-row strong{color:#39493d;font-size:11px}
+.audio-setting-copy small,.audio-volume-row small{color:#879188;font-size:10px;line-height:1.45}
+.audio-switch{width:49px;height:29px;flex:none;padding:3px;border:0;border-radius:20px;background:#dfe4dc;cursor:pointer;transition:background .15s ease}
+.audio-switch>span{width:23px;height:23px;display:block;border-radius:50%;background:#fff;box-shadow:0 1px 4px #1d30251a;transition:transform .15s ease}
+.audio-switch.is-on{background:#789449}.audio-switch.is-on>span{transform:translateX(20px)}
+.audio-switch:focus-visible,.audio-test-actions button:focus-visible,.audio-volume-row input:focus-visible{outline:3px solid #a5c76d;outline-offset:3px}
+.audio-volume-row{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 14px;padding:16px 0;border-bottom:1px solid #edf0e9;cursor:pointer}
+.audio-volume-value{color:#647d42;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+.audio-volume-row input{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:#789449;cursor:pointer}
+.audio-test-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px}
+.audio-test-actions .button{min-height:48px;justify-content:center;padding:10px;font-size:10px}
+.audio-settings-note{min-height:18px;margin:12px 0 0;color:#839087;font-size:10px;line-height:1.55}
+@media(max-width:540px){.audio-settings-panel{padding:17px}.audio-setting-row{min-height:76px}.audio-test-actions{grid-template-columns:1fr}.audio-test-actions .button{width:100%}}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { exercisesById } from '../../data/exercises'
 import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise } from '../../data/programs'
 import { Icon } from '../../shared/components/Icon'
+import { playWorkoutCue, readAudioSettings, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
 import {
   changeRepetitionCount, completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
   finishWorkoutEarly, formatWorkoutClock, isSetCountComplete, pauseWorkout, readWorkoutSession,
@@ -30,6 +31,21 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   sessionRef.current = session
 
   const commit = useCallback((next: WorkoutSession | null) => {
+    const previous = sessionRef.current
+    const enteredExercise = next?.stage === 'exercise' && (!previous || previous.stage !== 'exercise'
+      || previous.programId !== next.programId || previous.exerciseIndex !== next.exerciseIndex || previous.setNumber !== next.setNumber)
+    if (enteredExercise && next) {
+      const resumedFromRest = previous?.stage === 'rest' || (previous?.stage === 'paused' && previous.pausedFrom === 'rest')
+      const plan = programs[next.programId].exercises[next.exerciseIndex]
+      const exercise = exercisesById[plan.exerciseId]
+      playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
+      speakWorkoutText(`Наступна вправа: ${exercise.name}. ${plan.prescription}`)
+    }
+    if (next?.stage === 'rest' && previous?.stage === 'exercise') playWorkoutCue('restStart')
+    if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
+      playWorkoutCue('workoutComplete')
+      speakWorkoutText('Тренування завершено. Чудова робота!')
+    }
     sessionRef.current = next
     setSession(next)
     saveWorkoutSession(next)
@@ -64,24 +80,52 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   useEffect(() => {
     if (sessionRef.current !== session) return
     if (!session || !program || session.timerEndsAt === null || now < session.timerEndsAt) return
+    if (document.visibilityState === 'hidden') {
+      stopAudioForBackground()
+      commit(pauseWorkout(session, Date.now(), 'background'))
+      return
+    }
     if (session.stage === 'rest') commit(continueAfterRest(session, program, session.timerEndsAt))
     else if (session.stage === 'exercise' && program.exercises[session.exerciseIndex]?.tracking.kind === 'timer') {
+      playWorkoutCue('timerEnd')
       commit(completeWorkoutSet(session, program, session.timerEndsAt))
     }
   }, [now, session, program, commit])
+
+  const warnedRestRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (session?.stage !== 'rest' || !session.restTarget || document.visibilityState === 'hidden') return
+    const remaining = (session.timerEndsAt ?? now) - now
+    if (remaining > 3000 || remaining <= 0) return
+    const warningKey = `${session.startedAt}:${session.restTarget.exerciseIndex}:${session.restTarget.setNumber}`
+    if (warnedRestRef.current === warningKey) return
+    const settings = readAudioSettings()
+    if (!settings.restWarningEnabled) return
+    warnedRestRef.current = warningKey
+    const nextPlan = program?.exercises[session.restTarget.exerciseIndex]
+    const nextName = nextPlan ? exercisesById[nextPlan.exerciseId].name : ''
+    playWorkoutCue('restWarning', settings)
+    speakWorkoutText(`За три секунди відпочинок завершиться. Наступна вправа: ${nextName}.`, settings)
+  }, [session, now, program])
 
   useEffect(() => {
     const pauseForBackground = () => {
       if (document.visibilityState !== 'hidden') return
       const latest = sessionRef.current
+      stopAudioForBackground()
+      if (latest && (latest.stage === 'exercise' || latest.stage === 'rest')) commit(pauseWorkout(latest, Date.now(), 'background'))
+    }
+    const pauseOnPageHide = () => {
+      const latest = sessionRef.current
+      stopAudioForBackground()
       if (latest && (latest.stage === 'exercise' || latest.stage === 'rest')) commit(pauseWorkout(latest, Date.now(), 'background'))
     }
     document.addEventListener('visibilitychange', pauseForBackground)
-    window.addEventListener('pagehide', pauseForBackground)
+    window.addEventListener('pagehide', pauseOnPageHide)
     if (document.visibilityState === 'hidden') pauseForBackground()
     return () => {
       document.removeEventListener('visibilitychange', pauseForBackground)
-      window.removeEventListener('pagehide', pauseForBackground)
+      window.removeEventListener('pagehide', pauseOnPageHide)
     }
   }, [commit])
 
@@ -99,7 +143,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     if (!previewProgram) return <main className="workout-shell"><div className="workout-narrow"><h1>Немає активного заняття</h1><a className="button button-dark" href="#/programs">Обрати тренування <Icon name="arrow" size={16} /></a></div></main>
     const estimate = estimateProgramSeconds(previewProgram, 'weeks1to2')
     return <main className="workout-shell"><WorkoutTopbar programId={previewProgram.id} active={false} /><div className="workout-start-layout">
-      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>2</strong><span>підходи</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => commit(createWorkoutSession(previewProgram.id))}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Лічильники керуються вручну. Для вправ на час таймер стартує автоматично; прогрес зберігається на цьому пристрої.</p></section>
+      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>2</strong><span>підходи</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Лічильники керуються вручну. Для вправ на час таймер стартує автоматично; прогрес зберігається на цьому пристрої.</p></section>
       <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{item.prescription}</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
     </div></main>
   }
@@ -149,7 +193,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       </section>}
 
       <div className="workout-actions">
-        {isPaused ? <button type="button" className="button button-dark workout-primary-action" onClick={() => commit(resumeWorkout(session))}>Продовжити <Icon name="play" size={17} /></button>
+        {isPaused ? <button type="button" className="button button-dark workout-primary-action" onClick={() => { unlockAudio(); commit(resumeWorkout(session)) }}>Продовжити <Icon name="play" size={17} /></button>
           : session.stage === 'exercise' && plan.tracking.kind === 'repetitions' ? <button type="button" className="button button-dark workout-primary-action" onClick={finishSet} disabled={!setComplete}>Завершити підхід <Icon name="check" size={17} /></button>
             : <button type="button" className="button button-dark workout-primary-action" onClick={() => commit(pauseWorkout(session))}>Пауза <Icon name="pause" size={17} /></button>}
         {!isPaused && session.stage === 'exercise' && plan.tracking.kind === 'repetitions' && <button type="button" className="button button-outline workout-secondary-action" onClick={() => commit(pauseWorkout(session))}>Пауза</button>}
