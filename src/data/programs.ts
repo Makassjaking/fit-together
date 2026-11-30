@@ -1,11 +1,15 @@
 import { exercisesById } from './exercises'
 
 export type ProgramId = 'a' | 'b' | 'c'
+export type ProgramTracking =
+  | { kind: 'repetitions'; target: number; perSide: boolean }
+  | { kind: 'timer'; seconds: number }
 export type ProgramExercise = {
   exerciseId: string
   prescription: string
   secondsPerSet: number
   fromCatalog: boolean
+  tracking: ProgramTracking
 }
 export type ProgramBlock = { title: string; duration: string; items: string[] }
 export type Program = {
@@ -42,7 +46,14 @@ const cooldown: ProgramBlock = {
 
 const item = (exerciseId: string, prescription: string, secondsPerSet: number, fromCatalog = true): ProgramExercise => {
   if (!exercisesById[exerciseId]) throw new Error(`Невідома вправа в програмі: ${exerciseId}`)
-  return { exerciseId, prescription, secondsPerSet, fromCatalog }
+  const timer = prescription.match(/(\d+)\s*секунд/i)
+  const repetitions = prescription.match(/^(\d+)/)
+  if (timer) return { exerciseId, prescription, secondsPerSet, fromCatalog, tracking: { kind: 'timer', seconds: secondsPerSet } }
+  if (!repetitions) throw new Error(`Не вдалося визначити дозування вправи ${exerciseId}`)
+  return {
+    exerciseId, prescription, secondsPerSet, fromCatalog,
+    tracking: { kind: 'repetitions', target: Number(repetitions[1]), perSide: /на (сторону|ногу)/i.test(prescription) },
+  }
 }
 
 export const programs: Record<ProgramId, Program> = {

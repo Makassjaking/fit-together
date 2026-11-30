@@ -42,6 +42,7 @@ export function ProgramDetailPage({ program }: { program: Program }) {
       <h2>Тренуємося удвох,<br />у комфортному темпі.</h2>
       <p>Перший місяць: два підходи на вправу, спільний план для обох учасників і рухи без обов’язкових стрибків.</p>
       <div className="overview-tags"><span><Icon name="people" size={16} /> Для двох</span><span><Icon name="leaf" size={16} /> Без обладнання</span><span><Icon name="spark" size={16} /> Перший місяць</span></div>
+      <a className="button button-dark program-start-button" href={`#/workout/${program.id}`}>Почати тренування <Icon name="arrow" size={16} /></a>
     </section>
 
     <section className="plan-schedule" aria-label="Тижневий розклад">

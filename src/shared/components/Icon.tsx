@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type IconName = 'home' | 'programs' | 'exercises' | 'statistics' | 'settings' | 'arrow' | 'clock' | 'spark' | 'people' | 'leaf'
+type IconName = 'home' | 'programs' | 'exercises' | 'statistics' | 'settings' | 'arrow' | 'clock' | 'spark' | 'people' | 'leaf' | 'play' | 'pause' | 'check'
 
 const paths: Record<IconName, ReactNode> = {
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
@@ -13,6 +13,9 @@ const paths: Record<IconName, ReactNode> = {
   spark: <><path d="m12 2 1.8 7.2L21 12l-7.2 1.8L12 21l-1.8-7.2L3 12l7.2-2.8L12 2Z" /></>,
   people: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 4.8" /></>,
   leaf: <><path d="M20 4c-8 0-14 3-14 10a6 6 0 0 0 6 6c7 0 10-6 8-16Z" /><path d="M4 21c2-5 6-8 12-11" /></>,
+  play: <path d="m8 5 11 7-11 7V5Z" fill="currentColor" stroke="none" />,
+  pause: <><path d="M8 5v14M16 5v14" strokeWidth="3" /></>,
+  check: <path d="m5 12 4 4L19 6" strokeWidth="2.5" />,
 }
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

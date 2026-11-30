@@ -9,11 +9,14 @@ import { ProgramsPage } from './features/programs/ProgramsPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { StatisticsPage } from './features/statistics/StatisticsPage'
 import { AppShell, type AppSection } from './shared/components/AppShell'
+import { WorkoutPage } from './features/workout/WorkoutPage'
+import { readWorkoutSession, WORKOUT_SESSION_EVENT } from './features/workout/workoutSession'
 
-type Route = { section: AppSection; programId?: ProgramId; exerciseId?: string }
+type Route = { section: AppSection | 'workout'; programId?: ProgramId; exerciseId?: string }
 
 function readRoute(): Route {
   const path = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean)
+  if (path[0] === 'workout') return { section: 'workout', ...(path[1] && Object.prototype.hasOwnProperty.call(programs, path[1]) ? { programId: path[1] as ProgramId } : {}) }
   if (path[0] === 'programs' && path[1] && Object.prototype.hasOwnProperty.call(programs, path[1])) return { section: 'programs', programId: path[1] as ProgramId }
   if (path[0] === 'programs' || path[0] === 'trainings') return { section: 'programs' }
   if (path[0] === 'exercises' && path[1] && Object.prototype.hasOwnProperty.call(exercisesById, path[1])) return { section: 'exercises', exerciseId: path[1] }
@@ -25,11 +28,21 @@ function readRoute(): Route {
 
 function App() {
   const [route, setRoute] = useState<Route>(readRoute)
+  const [activeWorkout, setActiveWorkout] = useState(() => readWorkoutSession())
   useEffect(() => {
     const onHashChange = () => setRoute(readRoute())
+    const syncWorkout = () => setActiveWorkout(readWorkoutSession())
     window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    window.addEventListener(WORKOUT_SESSION_EVENT, syncWorkout)
+    window.addEventListener('storage', syncWorkout)
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      window.removeEventListener(WORKOUT_SESSION_EVENT, syncWorkout)
+      window.removeEventListener('storage', syncWorkout)
+    }
   }, [])
+
+  if (route.section === 'workout') return <WorkoutPage requestedProgramId={route.programId} />
 
   let page
   if (route.section === 'home') page = <HomePage />
@@ -40,7 +53,9 @@ function App() {
   else if (route.section === 'statistics') page = <StatisticsPage />
   else page = <SettingsPage />
 
-  return <AppShell activeSection={route.section}>{page}</AppShell>
+  const resumableWorkout = activeWorkout && activeWorkout.stage !== 'complete' ? activeWorkout : null
+  const resumableProgram = resumableWorkout ? programs[resumableWorkout.programId] : null
+  return <AppShell activeSection={route.section}>{page}{resumableWorkout && resumableProgram && <a className="workout-resume-banner" href={`#/workout/${resumableProgram.id}`}><span><b>Тренування {resumableProgram.letter} призупинене</b><small>Прогрес збережено на цьому пристрої</small></span><span className="workout-resume-action">Продовжити <b aria-hidden="true">→</b></span></a>}</AppShell>
 }
 
 export default App
