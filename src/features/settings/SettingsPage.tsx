@@ -61,7 +61,7 @@ export function SettingsPage() {
       setAudioStatus('Гучність встановлена на 0%. Підніми повзунок, щоб почути голос.')
       return
     }
-    setAudioStatus(speakWorkoutText('Наступна вправа: присідання. Десять повторень.', { ...settings, voiceEnabled: true })
+    setAudioStatus(speakWorkoutText('Наступна вправа: присідання. Сорок секунд.', { ...settings, voiceEnabled: true })
       ? 'Українська голосова підказка відтворюється.'
       : 'Браузер не запустив голос. Спробуй натиснути кнопку ще раз.')
   }

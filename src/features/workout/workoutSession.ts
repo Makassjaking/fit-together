@@ -5,7 +5,7 @@ export type WorkoutStage = 'exercise' | 'rest' | 'paused' | 'complete'
 export type WorkoutCounts = number | { left: number; right: number }
 
 export type WorkoutSession = {
-  version: 3
+  version: 4
   sessionId: string
   programId: ProgramId
   stage: WorkoutStage
@@ -38,13 +38,23 @@ export function readWorkoutSession(): WorkoutSession | null {
     if (!raw) return null
     const value = JSON.parse(raw) as Record<string, unknown>
     const programId = value.programId
-    if ((value.version !== 1 && value.version !== 2 && value.version !== 3) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
+    if ((value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
     const parsed = value as unknown as Partial<WorkoutSession>
     const savedExerciseIds = Array.isArray(value.completedExerciseIds) ? value.completedExerciseIds.filter((id): id is string => typeof id === 'string') : []
     const migratedExerciseIndices = programs[programId as ProgramId].exercises.flatMap((exercise, index) => savedExerciseIds.includes(exercise.exerciseId) ? [index] : [])
+    const exerciseIndex = typeof parsed.exerciseIndex === 'number' ? parsed.exerciseIndex : 0
+    const currentPlan = programs[programId as ProgramId].exercises[exerciseIndex]
+    let timerEndsAt = typeof parsed.timerEndsAt === 'number' ? parsed.timerEndsAt : null
+    let pausedRemainingMs = typeof parsed.pausedRemainingMs === 'number' ? parsed.pausedRemainingMs : null
+    if (currentPlan?.tracking.kind === 'timer') {
+      if (parsed.stage === 'exercise' && timerEndsAt === null && pausedRemainingMs === null) timerEndsAt = Date.now() + currentPlan.tracking.seconds * 1000
+      if (parsed.stage === 'paused' && parsed.pausedFrom === 'exercise' && pausedRemainingMs === null) pausedRemainingMs = currentPlan.tracking.seconds * 1000
+    }
     return {
       ...parsed,
-      version: 3,
+      version: 4,
+      timerEndsAt,
+      pausedRemainingMs,
       programId: programId as ProgramId,
       sessionId: typeof value.sessionId === 'string' ? value.sessionId : `${programId}-${typeof value.startedAt === 'number' ? value.startedAt : Date.now()}`,
       partiallyCompletedExerciseIds: Array.isArray(value.partiallyCompletedExerciseIds) ? value.partiallyCompletedExerciseIds : [],
@@ -82,7 +92,7 @@ export function createWorkoutSession(programId: ProgramId, rounds = 2, now = Dat
     ? `${programId}-${crypto.randomUUID()}`
     : `${programId}-${now}-${Math.random().toString(36).slice(2)}`
   return {
-    version: 3, sessionId, programId, stage: 'exercise', exerciseIndex: 0, setNumber: 1, rounds, counts: emptyCounts(first),
+    version: 4, sessionId, programId, stage: 'exercise', exerciseIndex: 0, setNumber: 1, rounds, counts: emptyCounts(first),
     completedExerciseIds: [], completedExerciseIndices: [], partiallyCompletedExerciseIds: [], skippedExerciseIds: [], completedSets: [], startedAt: now, finishedAt: null,
     activeElapsedMs: 0, activeSince: now, timerEndsAt: timerDeadline(first, now), pausedRemainingMs: null,
     pausedFrom: null, pauseReason: null, restTarget: null, skippedStepKeys: [],

@@ -5,20 +5,11 @@ import { Icon } from '../../shared/components/Icon'
 import { playWorkoutCue, readAudioSettings, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
 import { createWorkoutHistoryRecord, readWorkoutHistory, saveWorkoutHistoryRecord } from '../history/workoutHistory'
 import {
-  changeRepetitionCount, completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
-  finishWorkoutEarly, formatWorkoutClock, isSetCountComplete, pauseWorkout, readWorkoutSession,
+  completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
+  finishWorkoutEarly, formatWorkoutClock, pauseWorkout, readWorkoutSession,
   resumeWorkout, saveWorkoutSession, skipWorkoutStep, workoutProgress, type WorkoutSession,
 } from './workoutSession'
 import './workout.css'
-
-function RepCounter({ label, value, target, onChange, disabled }: {
-  label?: string; value: number; target: number; onChange: (delta: number) => void; disabled: boolean
-}) {
-  return <div className="workout-counter">
-    {label && <span className="workout-counter-label">{label}</span>}
-    <div className="workout-counter-controls"><button type="button" className="counter-button" aria-label="Зменшити повторення" onClick={() => onChange(-1)} disabled={disabled || value <= 0}>−</button><strong>{value}<small> / {target}</small></strong><button type="button" className="counter-button counter-plus" aria-label="Додати повторення" onClick={() => onChange(1)} disabled={disabled || value >= target}>+</button></div>
-  </div>
-}
 
 function WorkoutTopbar({ programId, active, onCollapse }: { programId: ProgramId; active: boolean; onCollapse?: () => void }) {
   return <header className="workout-topbar"><a href={`#/programs/${programId}`} onClick={onCollapse}><span aria-hidden="true">←</span> {active ? 'Згорнути заняття' : 'До програми'}</a><span className="workout-brand">FIT <b>TOGETHER</b></span></header>
@@ -166,7 +157,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     const rounds = previewProgram.rounds[phase]
     const estimate = estimateProgramSeconds(previewProgram, phase)
     return <main className="workout-shell"><WorkoutTopbar programId={previewProgram.id} active={false} /><div className="workout-start-layout">
-      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Період програми<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">Тижні 1–2 · 1 коло</option><option value="weeks3to4">Тижні 3–4 · 2 кола</option></select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Лічильники керуються вручну. Для вправ на час таймер стартує автоматично; прогрес зберігається на цьому пристрої.</p></section>
+      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Період програми<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">Тижні 1–2 · 1 коло</option><option value="weeks3to4">Тижні 3–4 · 2 кола</option></select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Таймер кожної вправи стартує автоматично. Для рухів на дві сторони чергуй їх у власному темпі; прогрес зберігається на цьому пристрої.</p></section>
       <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{item.prescription}</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
     </div></main>
   }
@@ -191,13 +182,9 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const timerIsRunning = (session.stage === 'exercise' && plan.tracking.kind === 'timer') || session.stage === 'rest'
   const timerRemaining = session.stage === 'paused' ? session.pausedRemainingMs ?? 0 : session.timerEndsAt === null ? 0 : Math.max(0, session.timerEndsAt - now)
   const progress = workoutProgress(session, program, now)
-  const setComplete = plan.tracking.kind === 'repetitions' && isSetCountComplete(session)
 
-  const finishSet = () => commit(completeWorkoutSet(session, program))
   const skip = () => commit(skipWorkoutStep(session, program))
   const finishEarly = () => commit(finishWorkoutEarly(session, program))
-  const startCounter = typeof session.counts === 'number' ? session.counts : undefined
-  const sideCounter = typeof session.counts === 'number' ? undefined : session.counts
 
   return <main className="workout-shell workout-active-shell">
     <header className="workout-active-topbar"><a href={`#/programs/${program.id}`} onClick={() => { if (session.stage === 'exercise' || session.stage === 'rest') commit(pauseWorkout(session)) }}>FIT <b>TOGETHER · ЗГОРНУТИ</b></a><span>ТРЕНУВАННЯ {program.letter}</span><span className="workout-elapsed">{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</span></header>
@@ -211,18 +198,13 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
         <div className="workout-current-title"><div><p className="eyebrow">{exercise.groups[0]}</p><h1>{exercise.name}</h1></div><span className="workout-current-dose">{plan.prescription}</span></div>
         <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>
         <p className="workout-instruction"><strong>Техніка:</strong> {exercise.steps[0]}</p>
-        {plan.tracking.kind === 'timer' ? <div className="workout-timer-panel"><span>{/на (кожну )?руку/i.test(plan.prescription) ? 'По 15 секунд на кожну руку' : 'Виконуй рух у комфортному рівному темпі'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</strong></div> : <div className={`workout-counters ${plan.tracking.perSide ? 'has-sides' : ''}`}>
-          {plan.tracking.perSide && sideCounter ? <><RepCounter label="Ліва сторона" value={sideCounter.left} target={plan.tracking.target} onChange={(delta) => commit(changeRepetitionCount(session, 'left', delta))} disabled={isPaused} /><RepCounter label="Права сторона" value={sideCounter.right} target={plan.tracking.target} onChange={(delta) => commit(changeRepetitionCount(session, 'right', delta))} disabled={isPaused} /></> : <RepCounter value={startCounter ?? 0} target={plan.tracking.target} onChange={(delta) => commit(changeRepetitionCount(session, null, delta))} disabled={isPaused} />}
-        </div>}
-        {plan.tracking.kind === 'repetitions' && !setComplete && !isPaused && <p className="workout-counter-hint">Відмічай кожне повторення кнопкою «+».</p>}
-        {isPaused && <p className="workout-paused-note">{session.pauseReason === 'background' ? 'Заняття автоматично призупинене, поки вкладка була у фоні.' : 'Заняття на паузі. Лічильник і залишок часу збережені.'}</p>}
+        <div className="workout-timer-panel"><span>{plan.tracking.kind === 'timer' && plan.tracking.sideSeconds ? <>Зміни руку після {plan.tracking.sideSeconds} секунд</> : plan.tracking.kind === 'timer' && plan.tracking.alternateSides ? 'Рівномірно чергуй сторони до завершення таймера' : 'Виконуй рух у комфортному рівному темпі'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</strong></div>
+        {isPaused && <p className="workout-paused-note">{session.pauseReason === 'background' ? 'Заняття автоматично призупинене, поки вкладка була у фоні.' : 'Заняття на паузі. Залишок часу збережений.'}</p>}
       </section>}
 
       <div className="workout-actions">
         {isPaused ? <button type="button" className="button button-dark workout-primary-action" onClick={() => { unlockAudio(); commit(resumeWorkout(session)) }}>Продовжити <Icon name="play" size={17} /></button>
-          : session.stage === 'exercise' && plan.tracking.kind === 'repetitions' ? <button type="button" className="button button-dark workout-primary-action" onClick={finishSet} disabled={!setComplete}>Завершити підхід <Icon name="check" size={17} /></button>
-            : <button type="button" className="button button-dark workout-primary-action" onClick={() => commit(pauseWorkout(session))}>Пауза <Icon name="pause" size={17} /></button>}
-        {!isPaused && session.stage === 'exercise' && plan.tracking.kind === 'repetitions' && <button type="button" className="button button-outline workout-secondary-action" onClick={() => commit(pauseWorkout(session))}>Пауза</button>}
+          : <button type="button" className="button button-dark workout-primary-action" onClick={() => commit(pauseWorkout(session))}>Пауза <Icon name="pause" size={17} /></button>}
         <button type="button" className="button button-outline workout-secondary-action" onClick={skip}>{showingRest ? 'Пропустити відпочинок' : 'Пропустити вправу'}</button>
         <button type="button" className="workout-end-button" onClick={() => setShowExitConfirm(true)}>Завершити тренування</button>
       </div>
