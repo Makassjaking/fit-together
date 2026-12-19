@@ -1,6 +1,7 @@
 import { exercisesById } from './exercises'
 
 export type ProgramId = 'a' | 'b' | 'c'
+export type ProgramPhase = 'weeks1to2' | 'weeks3to4'
 export type ProgramTracking =
   | { kind: 'repetitions'; target: number; perSide: boolean }
   | { kind: 'timer'; seconds: number }
@@ -23,98 +24,107 @@ export type Program = {
   exercises: ProgramExercise[]
   warmup: ProgramBlock
   cooldown: ProgramBlock
-  rests: { weeks1to2: number; weeks3to4: number }
+  rounds: Record<ProgramPhase, number>
   restBetweenExercisesSeconds: number
+  restBetweenRoundsSeconds: number
 }
 
 const warmup: ProgramBlock = {
-  title: 'Розминка', duration: '7 хв', items: [
-    '2 хвилини спокійно походіть кімнатою або крокуйте на місці.',
-    '2 хвилини м’яко порухайте плечима, руками, щиколотками й кульшовими суглобами.',
-    '2 хвилини виконайте невеликі контрольовані рухи з теми сьогоднішнього заняття.',
-    '1 хвилину перевірте стійку опору та спокійне дихання перед першим підходом.',
+  title: 'Розминка', duration: '5 хв', items: [
+    '1 хвилину спокійно походіть кімнатою або крокуйте на місці.',
+    '1 хвилину м’яко порухайте плечима, руками та щиколотками.',
+    '1 хвилину виконайте легкі рухи тазом і колінами.',
+    '2 хвилини зробіть кілька спокійних присідань, нахилів таза та маршових кроків.',
   ],
 }
 
 const cooldown: ProgramBlock = {
-  title: 'Завершення', duration: '6 хв', items: [
-    '2 хвилини повільно походіть і поступово знизьте темп.',
-    '3 хвилини зробіть м’які, безболісні розтягування ніг, грудей і спини.',
-    '1 хвилину спокійно подихайте; не пружиньте та не тягніться через біль.',
+  title: 'Заминка', duration: '4 хв', items: [
+    '1 хвилину повільно походіть і поступово знизьте темп.',
+    '2 хвилини м’яко розтягніть ноги, груди та спину без болю.',
+    '1 хвилину спокійно подихайте й розслабте плечі.',
   ],
 }
 
-const item = (exerciseId: string, prescription: string, secondsPerSet: number, fromCatalog = true): ProgramExercise => {
+const item = (exerciseId: string, prescription: string, secondsPerSet: number): ProgramExercise => {
   if (!exercisesById[exerciseId]) throw new Error(`Невідома вправа в програмі: ${exerciseId}`)
   const timer = prescription.match(/(\d+)\s*секунд/i)
   const repetitions = prescription.match(/^(\d+)/)
-  if (timer) return { exerciseId, prescription, secondsPerSet, fromCatalog, tracking: { kind: 'timer', seconds: secondsPerSet } }
+  if (timer) return { exerciseId, prescription, secondsPerSet, fromCatalog: false, tracking: { kind: 'timer', seconds: /на кожну руку/i.test(prescription) ? secondsPerSet : Number(timer[1]) } }
   if (!repetitions) throw new Error(`Не вдалося визначити дозування вправи ${exerciseId}`)
   return {
-    exerciseId, prescription, secondsPerSet, fromCatalog,
-    tracking: { kind: 'repetitions', target: Number(repetitions[1]), perSide: /на (сторону|ногу)/i.test(prescription) },
+    exerciseId, prescription, secondsPerSet, fromCatalog: false,
+    tracking: { kind: 'repetitions', target: Number(repetitions[1]), perSide: /на (кожну сторону|кожну ногу|кожну руку|сторону|ногу|руку)/i.test(prescription) },
   }
 }
 
+const threeWeekStructure = { weeks1to2: 1, weeks3to4: 2 }
+
 export const programs: Record<ProgramId, Program> = {
   a: {
-    id: 'a', letter: 'A', title: 'Все тіло', description: 'Базова сила й контроль у спокійному темпі.', focus: 'Сила всього тіла', duration: '35–40 хв', tone: 'moss',
+    id: 'a', letter: 'A', title: 'Все тіло', description: 'Загальна активація ніг, сідниць, верхньої частини тіла й корпуса.', focus: 'Загальна активація', duration: '22–34 хв', tone: 'moss',
     exercises: [
-      item('squat', '10 повторень', 30),
-      item('wall-push-up', '10 повторень', 30),
-      item('glute-bridge', '12 повторень', 36),
-      item('wall-angels', '9 повторень', 27),
-      item('hip-hinge', '11 повторень', 33),
-      item('dead-bug', '9 повторень на сторону', 54),
-      item('calf-raise', '14 повторень', 42),
-      item('biceps-isometric', '15 секунд на руку', 30),
-      item('knee-cross-touch', '10 повторень на сторону', 60),
+      item('squat', '12 повторень', 48),
+      item('wall-push-up', '12 повторень', 48),
+      item('glute-bridge', '15 повторень', 60),
+      item('bird-dog', '10 повторень на кожну сторону', 80),
+      item('calf-raise', '15 повторень', 60),
+      item('wall-angels', '12 повторень', 48),
+      item('biceps-isometric', '15 секунд на кожну руку', 30),
+      item('high-knees', '30 секунд', 30),
+      item('seated-bent-knee-tucks', '10 повторень', 40),
     ],
-    warmup, cooldown, rests: { weeks1to2: 60, weeks3to4: 45 }, restBetweenExercisesSeconds: 30,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,
   },
   b: {
-    id: 'b', letter: 'B', title: 'Спина, корпус і мобільність', description: 'Стабільність тулуба, координація та рухливість без поспіху.', focus: 'Контроль і мобільність', duration: '35–40 хв', tone: 'clay',
+    id: 'b', letter: 'B', title: 'Спина, корпус і мобільність', description: 'Силова робота ніг і плечей разом зі стабілізацією та координацією.', focus: 'Стабільність і координація', duration: '25–41 хв', tone: 'clay',
     exercises: [
-      item('bird-dog', '9 повторень на сторону', 54),
-      item('seated-leg-extension', '9 повторень на ногу', 54),
-      item('lateral-arm-raise', '13 повторень', 39),
-      item('seated-knee-raise', '9 повторень', 27),
-      item('standing-side-leg-raise', '11 повторень на ногу', 66),
-      item('standing-side-crunch', '10 повторень на сторону', 60),
-      item('seated-alternating-leg-moves', '6 повторень на сторону', 36, false),
-      item('knee-raise-hand-press', '6 повторень на сторону, легкий опір', 36, false),
-      item('seated-straight-leg-raise', '6 повторень у комфортній амплітуді', 18, false),
+      item('wide-squat', '12 повторень', 48),
+      item('hip-hinge', '12 повторень', 48),
+      item('dead-bug', '10 повторень на кожну сторону', 80),
+      item('standing-side-crunch', '10 повторень на кожну сторону', 80),
+      item('lateral-arm-raise', '12 повторень', 48),
+      item('seated-leg-extension', '12 повторень на кожну ногу', 96),
+      item('speed-skaters', '30 секунд', 30),
+      item('squat-touches', '10 повторень на кожну сторону', 80),
+      item('knee-cross-touch', '10 повторень на кожну сторону', 80),
+      item('seated-straight-leg-raise', '10 повторень', 40),
     ],
-    warmup, cooldown, rests: { weeks1to2: 50, weeks3to4: 45 }, restBetweenExercisesSeconds: 30,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,
   },
   c: {
-    id: 'c', letter: 'C', title: 'Кардіо та витривалість', description: 'Низькоударні кроки й плавні рухи для поступового розвитку витривалості.', focus: 'Ритм і витривалість', duration: '35–40 хв', tone: 'sky',
+    id: 'c', letter: 'C', title: 'Кардіо та витривалість', description: 'Крокові кардіорухи, робота корпуса й верхньої частини тіла без стрибків.', focus: 'Ритм і витривалість', duration: '24–40 хв', tone: 'sky',
     exercises: [
-      item('jumping-jacks', '20 секунд, кроки без стрибка', 20, false),
-      item('front-jacks', '20 секунд, кроки без стрибка', 20, false),
-      item('squat-touches', '8 неглибоких повторень', 24, false),
-      item('high-knees', '20 секунд спокійного маршу', 20, false),
-      item('alternate-knee-raises', '8 повторень на сторону', 48, false),
-      item('speed-skaters', '20 секунд бічних кроків без стрибка', 20, false),
-      item('under-knee-clap', '8 повторень на сторону; хлопок можна пропустити', 48, false),
-      item('side-knee-raise', '8 повторень на сторону', 48, false),
-      item('wide-squat', '10 повторень', 30),
+      item('standing-side-leg-raise', '12 повторень на кожну ногу', 96),
+      item('seated-knee-raise', '12 повторень', 48),
+      item('jumping-jacks', '30 секунд, кроки без стрибків', 30),
+      item('front-jacks', '30 секунд, кроки вперед без стрибків', 30),
+      item('alternate-knee-raises', '10 повторень на кожну ногу', 80),
+      item('seated-alternating-leg-extensions', '10 повторень на кожну ногу', 80),
+      item('seated-alternating-leg-moves', '10 повторень', 40),
+      item('side-knee-raise', '10 повторень на кожну сторону', 80),
+      item('wall-push-up', '12 повторень', 48),
+      item('wall-angels', '12 повторень', 48),
     ],
-    warmup, cooldown, rests: { weeks1to2: 60, weeks3to4: 45 }, restBetweenExercisesSeconds: 30,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,
   },
 }
 
 export const programList = Object.values(programs)
 
-export function estimateProgramSeconds(program: Program, phase: 'weeks1to2' | 'weeks3to4') {
-  const sets = 2
-  const work = program.exercises.reduce((total, exercise) => total + exercise.secondsPerSet * sets, 0)
-  const betweenSets = program.exercises.length * program.rests[phase]
-  const transitions = (program.exercises.length - 1) * program.restBetweenExercisesSeconds
-  const warmupSeconds = 7 * 60
-  const cooldownSeconds = 6 * 60
+export function roundsForPhase(program: Program, phase: ProgramPhase) {
+  return program.rounds[phase]
+}
+
+export function estimateProgramSeconds(program: Program, phase: ProgramPhase) {
+  const rounds = roundsForPhase(program, phase)
+  const work = program.exercises.reduce((total, exercise) => total + exercise.secondsPerSet, 0) * rounds
+  const betweenExercises = Math.max(0, program.exercises.length - 1) * program.restBetweenExercisesSeconds * rounds
+  const betweenRounds = Math.max(0, rounds - 1) * program.restBetweenRoundsSeconds
+  const warmupSeconds = 5 * 60
+  const cooldownSeconds = 4 * 60
   const setupSeconds = 2 * 60
-  return work + betweenSets + transitions + warmupSeconds + cooldownSeconds + setupSeconds
+  return work + betweenExercises + betweenRounds + warmupSeconds + cooldownSeconds + setupSeconds
 }
 
 export function formatDuration(totalSeconds: number) {

@@ -5,6 +5,7 @@ export type WorkoutRepetitionCount = number | { left: number; right: number }
 
 export type WorkoutSetResult = {
   exerciseId: string
+  exerciseIndex?: number
   setNumber: number
   repetitions: WorkoutRepetitionCount | null
   durationSeconds: number | null
@@ -20,6 +21,8 @@ export type WorkoutHistoryRecord = {
   partiallyCompletedExerciseIds: string[]
   skippedExerciseIds: string[]
   completedSets: WorkoutSetResult[]
+  rounds?: number
+  completedExerciseIndices?: number[]
   completion: 'complete' | 'interrupted'
 }
 
@@ -30,8 +33,8 @@ export const WORKOUT_HISTORY_EVENT = 'fit-together:workout-history-change'
 
 export function createWorkoutHistoryRecord(session: WorkoutSession): WorkoutHistoryRecord | null {
   if (session.stage !== 'complete' || session.finishedAt === null) return null
-  const fullyCompleted = session.completedExerciseIds.length === programs[session.programId].exercises.length
-    && session.skippedExerciseIds.length === 0
+  const fullyCompleted = session.skippedExerciseIds.length === 0 && (session.partiallyCompletedExerciseIds?.length ?? 0) === 0 && programs[session.programId].exercises.every((_, index) =>
+    session.completedExerciseIndices?.includes(index) ?? session.completedExerciseIds.length === programs[session.programId].exercises.length)
   return {
     id: session.sessionId,
     startedAt: session.startedAt,
@@ -42,6 +45,8 @@ export function createWorkoutHistoryRecord(session: WorkoutSession): WorkoutHist
     partiallyCompletedExerciseIds: [...(session.partiallyCompletedExerciseIds ?? [])],
     skippedExerciseIds: [...session.skippedExerciseIds],
     completedSets: [...session.completedSets],
+    rounds: session.rounds,
+    completedExerciseIndices: [...(session.completedExerciseIndices ?? [])],
     completion: fullyCompleted ? 'complete' : 'interrupted',
   }
 }
@@ -66,8 +71,11 @@ function isRecord(value: unknown): value is WorkoutHistoryRecord {
     && (item.partiallyCompletedExerciseIds === undefined || (Array.isArray(item.partiallyCompletedExerciseIds) && item.partiallyCompletedExerciseIds.every((id) => typeof id === 'string')))
     && Array.isArray(item.skippedExerciseIds) && item.skippedExerciseIds.every((id) => typeof id === 'string')
     && Array.isArray(item.completedSets) && item.completedSets.every((set) => set && typeof set.exerciseId === 'string'
+      && (set.exerciseIndex === undefined || (typeof set.exerciseIndex === 'number' && Number.isInteger(set.exerciseIndex) && set.exerciseIndex >= 0))
       && typeof set.setNumber === 'number' && (set.repetitions === null || isCount(set.repetitions))
       && (set.durationSeconds === null || (typeof set.durationSeconds === 'number' && Number.isFinite(set.durationSeconds) && set.durationSeconds >= 0)))
+    && (item.rounds === undefined || item.rounds === 1 || item.rounds === 2)
+    && (item.completedExerciseIndices === undefined || (Array.isArray(item.completedExerciseIndices) && item.completedExerciseIndices.every((index) => Number.isInteger(index) && index >= 0)))
     && (item.completion === 'complete' || item.completion === 'interrupted')
 }
 

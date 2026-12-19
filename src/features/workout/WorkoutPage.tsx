@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { exercisesById } from '../../data/exercises'
-import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise } from '../../data/programs'
+import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise, type ProgramPhase } from '../../data/programs'
 import { Icon } from '../../shared/components/Icon'
 import { playWorkoutCue, readAudioSettings, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
 import { createWorkoutHistoryRecord, readWorkoutHistory, saveWorkoutHistoryRecord } from '../history/workoutHistory'
@@ -29,6 +29,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const [now, setNow] = useState(Date.now())
   const [showExitConfirm, setShowExitConfirm] = useState(false)
   const [historySaveError, setHistorySaveError] = useState<string | null>(null)
+  const [phase, setPhase] = useState<ProgramPhase>('weeks1to2')
   const sessionRef = useRef(session)
   sessionRef.current = session
 
@@ -162,17 +163,21 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   if (!session || (session.stage === 'complete' && requestedProgramId && session.programId !== requestedProgramId)) {
     const previewProgram = requestedProgramId ? programs[requestedProgramId] : undefined
     if (!previewProgram) return <main className="workout-shell"><div className="workout-narrow"><h1>Немає активного заняття</h1><a className="button button-dark" href="#/programs">Обрати тренування <Icon name="arrow" size={16} /></a></div></main>
-    const estimate = estimateProgramSeconds(previewProgram, 'weeks1to2')
+    const rounds = previewProgram.rounds[phase]
+    const estimate = estimateProgramSeconds(previewProgram, phase)
     return <main className="workout-shell"><WorkoutTopbar programId={previewProgram.id} active={false} /><div className="workout-start-layout">
-      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>2</strong><span>підходи</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Лічильники керуються вручну. Для вправ на час таймер стартує автоматично; прогрес зберігається на цьому пристрої.</p></section>
+      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Період програми<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">Тижні 1–2 · 1 коло</option><option value="weeks3to4">Тижні 3–4 · 2 кола</option></select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Лічильники керуються вручну. Для вправ на час таймер стартує автоматично; прогрес зберігається на цьому пристрої.</p></section>
       <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{item.prescription}</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
     </div></main>
   }
 
   if (session?.stage === 'complete') {
-    const completed = session.completedExerciseIds.map((id) => exercisesById[id]?.name).filter(Boolean)
+    const completedIndexes = session.completedExerciseIndices ?? []
+    const completed = completedIndexes.length
+      ? completedIndexes.map((index) => exercisesById[program.exercises[index]?.exerciseId]?.name).filter(Boolean)
+      : session.completedExerciseIds.map((id) => exercisesById[id]?.name).filter(Boolean)
     const skipped = session.skippedExerciseIds.length
-    return <main className="workout-shell"><WorkoutTopbar programId={session.programId} active={false} /><section className="workout-finish-card"><span className="workout-finish-mark"><Icon name="check" size={28} /></span><p className="eyebrow">{skipped ? 'ЗАНЯТТЯ ЗАВЕРШЕНО' : 'ЧУДОВА РОБОТА'}</p><h1>Тренування {program.letter}<br />{program.title}</h1><div className="workout-finish-stats"><div><strong>{completed.length} / {program.exercises.length}</strong><span>вправ завершено</span></div><div><strong>{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</strong><span>фактична тривалість</span></div></div><h2>Виконані вправи</h2>{completed.length ? <ul className="workout-finished-list">{completed.map((name) => <li key={name}><span aria-hidden="true">✓</span>{name}</li>)}</ul> : <p className="workout-empty-copy">Цього разу жодна вправа не була завершена повністю.</p>}{skipped > 0 && <p className="workout-skipped-note">Пропущено вправ: {skipped}.</p>}{historySaveError && <p className="workout-save-warning" role="status">{historySaveError} Підсумок цього заняття лишається доступним до початку наступного.</p>}<a className="button button-dark workout-start-button" href={`#/programs/${program.id}`} onClick={() => commit(null)}>Повернутися до програми</a></section></main>
+    return <main className="workout-shell"><WorkoutTopbar programId={session.programId} active={false} /><section className="workout-finish-card"><span className="workout-finish-mark"><Icon name="check" size={28} /></span><p className="eyebrow">{skipped ? 'ЗАНЯТТЯ ЗАВЕРШЕНО' : 'ЧУДОВА РОБОТА'}</p><h1>Тренування {program.letter}<br />{program.title}</h1><div className="workout-finish-stats"><div><strong>{completed.length} / {program.exercises.length}</strong><span>вправ завершено</span></div><div><strong>{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</strong><span>фактична тривалість</span></div></div><h2>Виконані вправи</h2>{completed.length ? <ul className="workout-finished-list">{completed.map((name, index) => <li key={`${name}-${index}`}><span aria-hidden="true">✓</span>{name}</li>)}</ul> : <p className="workout-empty-copy">Цього разу жодна вправа не була завершена повністю.</p>}{skipped > 0 && <p className="workout-skipped-note">Пропущено вправ: {skipped}.</p>}{historySaveError && <p className="workout-save-warning" role="status">{historySaveError} Підсумок цього заняття лишається доступним до початку наступного.</p>}<a className="button button-dark workout-start-button" href={`#/programs/${program.id}`} onClick={() => commit(null)}>Повернутися до програми</a></section></main>
   }
 
   if (!session || !activeSession) return null
@@ -197,7 +202,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   return <main className="workout-shell workout-active-shell">
     <header className="workout-active-topbar"><a href={`#/programs/${program.id}`} onClick={() => { if (session.stage === 'exercise' || session.stage === 'rest') commit(pauseWorkout(session)) }}>FIT <b>TOGETHER · ЗГОРНУТИ</b></a><span>ТРЕНУВАННЯ {program.letter}</span><span className="workout-elapsed">{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</span></header>
     <div className="workout-active-content">
-      <div className="workout-progress-meta"><span>{showingRest ? 'Відпочинок перед наступним етапом' : `Вправа ${currentIndex + 1} з ${program.exercises.length}`}</span><span>{showingRest ? `Підхід ${nextSet} з 2` : `Підхід ${session.setNumber} з 2`}</span></div>
+      <div className="workout-progress-meta"><span>{showingRest ? 'Відпочинок перед наступним етапом' : `Вправа ${currentIndex + 1} з ${program.exercises.length}`}</span><span>{showingRest ? `Коло ${nextSet} з ${session.rounds}` : `Коло ${session.setNumber} з ${session.rounds}`}</span></div>
       <div className="workout-progress-track" role="progressbar" aria-label="Прогрес тренування" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
 
       {showingRest ? <section className="workout-stage-card workout-rest-stage">
@@ -206,7 +211,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
         <div className="workout-current-title"><div><p className="eyebrow">{exercise.groups[0]}</p><h1>{exercise.name}</h1></div><span className="workout-current-dose">{plan.prescription}</span></div>
         <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>
         <p className="workout-instruction"><strong>Техніка:</strong> {exercise.steps[0]}</p>
-        {plan.tracking.kind === 'timer' ? <div className="workout-timer-panel"><span>{plan.prescription.includes('на руку') ? 'По 15 секунд на кожну руку' : 'Виконуй рух у комфортному рівному темпі'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</strong></div> : <div className={`workout-counters ${plan.tracking.perSide ? 'has-sides' : ''}`}>
+        {plan.tracking.kind === 'timer' ? <div className="workout-timer-panel"><span>{/на (кожну )?руку/i.test(plan.prescription) ? 'По 15 секунд на кожну руку' : 'Виконуй рух у комфортному рівному темпі'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</strong></div> : <div className={`workout-counters ${plan.tracking.perSide ? 'has-sides' : ''}`}>
           {plan.tracking.perSide && sideCounter ? <><RepCounter label="Ліва сторона" value={sideCounter.left} target={plan.tracking.target} onChange={(delta) => commit(changeRepetitionCount(session, 'left', delta))} disabled={isPaused} /><RepCounter label="Права сторона" value={sideCounter.right} target={plan.tracking.target} onChange={(delta) => commit(changeRepetitionCount(session, 'right', delta))} disabled={isPaused} /></> : <RepCounter value={startCounter ?? 0} target={plan.tracking.target} onChange={(delta) => commit(changeRepetitionCount(session, null, delta))} disabled={isPaused} />}
         </div>}
         {plan.tracking.kind === 'repetitions' && !setComplete && !isPaused && <p className="workout-counter-hint">Відмічай кожне повторення кнопкою «+».</p>}
