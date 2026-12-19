@@ -19,7 +19,7 @@ function ExerciseStep({ plan, index, earlyRounds, lateRounds, restBetweenExercis
       <div className="plan-exercise-heading"><span className="plan-step-number">{String(index + 1).padStart(2, '0')}</span><div><p className="eyebrow">{exercise.groups[0]}</p><h3>{exercise.name}</h3></div></div>
       <p className="plan-exercise-summary">{exercise.summary}</p>
       <div className="plan-dose-row"><span><strong>{earlyRounds} коло (тиж. 1–2) / {lateRounds} кола (тиж. 3–4)</strong><br />{plan.prescription}</span><span><strong>{restBetweenExercisesSeconds} с</strong> між вправами</span></div>
-      {!plan.fromCatalog && <p className="plan-dose-note">Дозування цього плану; картка каталогу зберігає окрему погоджену норму.</p>}
+      {!plan.fromCatalog && <p className="plan-dose-note">Таймер цієї програми; у каталозі наведено часовий еквівалент попереднього дозування.</p>}
       <details className="plan-technique"><summary>Техніка та дихання</summary><p><strong>Початок:</strong> {exercise.startingPosition}</p><ol>{exercise.steps.map((step) => <li key={step}>{step}</li>)}</ol><p><strong>Дихання:</strong> {exercise.breathing}</p><p><strong>Безпека:</strong> {exercise.safety}</p></details>
       <a className="plan-exercise-link" href={`#/exercises/${exercise.id}`}>Відкрити картку вправи <Icon name="arrow" size={14} /></a>
     </div>
@@ -63,7 +63,7 @@ export function ProgramDetailPage({ program }: { program: Program }) {
     <section className="plan-duration-panel">
       <div><p className="eyebrow">РОЗРАХУНОК ЧАСУ</p><h2>Тривалість одного заняття</h2></div>
       <div className="plan-duration-phases"><div><span>Тижні 1–2 · 1 коло</span><strong>{formatDuration(earlyDuration)}</strong><small>{program.restBetweenExercisesSeconds} с між вправами</small></div><div><span>Тижні 3–4 · 2 кола</span><strong>{formatDuration(lateDuration)}</strong><small>{program.restBetweenRoundsSeconds} с між колами</small></div></div>
-      <p>Розрахунок враховує 5 хв розминки, 4 хв заминки, 2 хв підготовки, час дозування, {program.restBetweenExercisesSeconds} секунд між вправами та {program.restBetweenRoundsSeconds} секунд між колами. Повторення оцінено приблизно по 4 секунди; фактичний час залежить від темпу та пауз.</p>
+      <p>Розрахунок враховує 5 хв розминки, 4 хв заминки, 2 хв підготовки, час дозування, {program.restBetweenExercisesSeconds} секунд між вправами та {program.restBetweenRoundsSeconds} секунд між колами. Часовий еквівалент попереднього дозування розраховано приблизно по 4 секунди на рух; фактичний темп обирай комфортний.</p>
     </section>
   </>
 }
