@@ -31,7 +31,7 @@ export type Program = {
 }
 
 const warmup: ProgramBlock = {
-  title: 'Універсальна розминка FIT TOGETHER', duration: '4 хв 35 с', illustrationPaths: Array.from({ length: 8 }, (_, index) => `/images/warmup/warmup-${String(index + 1).padStart(2, '0')}.gif`), items: [
+  title: 'Універсальна розминка FIT TOGETHER', duration: '4 хв 35 с', illustrationPaths: Array.from({ length: 8 }, (_, index) => `${import.meta.env.BASE_URL}images/warmup/warmup-${String(index + 1).padStart(2, '0')}.gif`), items: [
     '30 с · Повороти голови — стань рівно, опусти плечі та дивись прямо. Повільно поверни голову вправо, повернися в центр і повтори вліво. Плечі й корпус залишай нерухомими.',
     '30 с · Нахили голови в сторони — повільно нахиляй голову до правого плеча, повернися в центр і нахили до лівого. Не піднімай плечі й не натискай руками; рухайся плавно, без надмірної амплітуди.',
     '30 с · Обертання плечима — руки вільно опущені. Піднімай плечі вгору, відводь назад і опускай, малюючи кола. Після кількох повторень зміни напрямок.',
