@@ -78,7 +78,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     }
     if (next?.stage === 'rest' && previous?.stage === 'exercise') {
       playWorkoutCue('restStart')
-      speakWorkoutText('Відпочинок.', undefined, 'Rest.')
+      speakWorkoutText(next.restMode === 'active' ? 'Легка хода на місці.' : 'Відпочинок.', undefined, next.restMode === 'active' ? 'Easy march in place.' : 'Rest.')
     }
     if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
       stopWorkoutMusic()
@@ -229,7 +229,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     const estimate = estimateProgramSeconds(previewProgram, phase, loadPercent)
     return <main className="workout-shell"><WorkoutTopbar programId={previewProgram.id} active={false} /><div className="workout-start-layout">
       <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Кількість кіл<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">1 коло</option><option value="weeks3to4">2 кола</option></select></label><label className="workout-phase-picker">Збільшення часу вправ і відпочинку<select value={loadPercent} onChange={(event) => setLoadPercent(Number(event.target.value))}>{loadOptions.map((percent) => <option value={percent} key={percent}>{percent}%{percent === 0 ? ' · без збільшення' : ''}</option>)}</select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds, Date.now(), loadPercent)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Відсоток незалежно змінює час кожної вправи та паузи, а кількість кіл задається окремо. Спочатку буде короткий вступ, потім запуск таймера.</p></section>
-      <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{prescriptionAtLoad(item, loadPercent)} · відпочинок {Math.round(item.restAfterSeconds * (1 + loadPercent / 100))} с</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
+      <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{prescriptionAtLoad(item, loadPercent)} · {item.activeRecoveryAfter ? 'хода' : 'відпочинок'} {Math.round(item.restAfterSeconds * (1 + loadPercent / 100))} с</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
     </div></main>
   }
 
@@ -246,6 +246,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const isPaused = session.stage === 'paused'
   const pausedFrom = session.stage === 'paused' ? session.pausedFrom : null
   const showingRest = session.stage === 'rest' || (isPaused && pausedFrom === 'rest')
+  const activeRecovery = showingRest && session.restMode === 'active'
   const showingIntro = session.stage === 'intro' || (isPaused && pausedFrom === 'intro')
   const currentIndex = showingRest && session.restTarget ? session.restTarget.exerciseIndex : session.exerciseIndex
   const nextSet = showingRest && session.restTarget ? session.restTarget.setNumber : session.setNumber
@@ -265,9 +266,9 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       <div className="workout-progress-track" role="progressbar" aria-label="Прогрес тренування" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
 
       {showingRest ? <section className="workout-stage-card workout-rest-stage">
-        <p className="eyebrow">ЧАС ВІДНОВИТИ ДИХАННЯ</p><h1>Відпочинок</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div>
+        <p className="eyebrow">{activeRecovery ? 'АКТИВНЕ ВІДНОВЛЕННЯ' : 'ЧАС ВІДНОВИТИ ДИХАННЯ'}</p><h1>{activeRecovery ? 'Хода на місці' : 'Відпочинок'}</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div>
         {timerRemaining <= 10_000 ? <div className="workout-rest-preview"><img src={exercise.illustration} alt="" /><div><span>НАСТУПНА ВПРАВА</span><strong>{exercise.name}</strong><small>{prescriptionAtLoad(plan, session.intensityPercent)}</small></div></div> : <p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p>}
-        <p className="workout-rest-hint">Можеш розслабити плечі та підготувати місце для наступного підходу.</p>
+        <p className="workout-rest-hint">{activeRecovery ? 'Крокуй спокійно, не піднімай коліна високо. Якщо дихання не встигає заспокоїтися — зупинись і відпочинь.' : 'Розслаб плечі, віднови дихання та підготуйся до наступного етапу.'}</p>
       </section> : showingIntro ? <section className="workout-stage-card workout-intro-stage">
         <p className="eyebrow">ПЕРША ВПРАВА · ПРИГОТУЙСЯ</p><h1>{exercise.name}</h1>
         <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>

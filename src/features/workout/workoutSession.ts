@@ -2,6 +2,7 @@ import { programs, type Program, type ProgramId, type ProgramExercise } from '..
 import type { WorkoutSetResult } from '../history/workoutHistory'
 
 export type WorkoutStage = 'intro' | 'exercise' | 'rest' | 'paused' | 'complete'
+export type WorkoutRestMode = 'active' | 'passive'
 export type WorkoutCounts = number | { left: number; right: number }
 
 export type WorkoutSession = {
@@ -28,6 +29,7 @@ export type WorkoutSession = {
   pausedFrom: 'intro' | 'exercise' | 'rest' | null
   pauseReason: 'manual' | 'background' | null
   restTarget: { exerciseIndex: number; setNumber: number } | null
+  restMode: WorkoutRestMode | null
   skippedStepKeys: string[]
 }
 
@@ -64,6 +66,7 @@ export function readWorkoutSession(): WorkoutSession | null {
       completedSets: Array.isArray(value.completedSets) ? value.completedSets : [],
       rounds: value.rounds === 1 || value.rounds === 2 ? value.rounds : 2,
       intensityPercent: typeof value.intensityPercent === 'number' && Number.isFinite(value.intensityPercent) ? Math.max(0, Math.min(75, Math.round(value.intensityPercent / 15) * 15)) : 0,
+      restMode: value.restMode === 'active' || value.restMode === 'passive' ? value.restMode : null,
       skippedStepKeys: Array.isArray(value.skippedStepKeys) ? value.skippedStepKeys : [],
       completedExerciseIndices: Array.isArray(value.completedExerciseIndices) ? value.completedExerciseIndices : migratedExerciseIndices,
     } as WorkoutSession
@@ -103,7 +106,7 @@ export function createWorkoutSession(programId: ProgramId, rounds = 2, now = Dat
     version: 5, sessionId, programId, stage: 'intro', exerciseIndex: 0, setNumber: 1, rounds, intensityPercent: Math.max(0, Math.min(75, Math.round(intensityPercent / 15) * 15)), counts: emptyCounts(first),
     completedExerciseIds: [], completedExerciseIndices: [], partiallyCompletedExerciseIds: [], skippedExerciseIds: [], completedSets: [], startedAt: now, finishedAt: null,
     activeElapsedMs: 0, activeSince: now, timerEndsAt: now + 10_000, pausedRemainingMs: null,
-    pausedFrom: null, pauseReason: null, restTarget: null, skippedStepKeys: [],
+    pausedFrom: null, pauseReason: null, restTarget: null, restMode: null, skippedStepKeys: [],
   }
 }
 
@@ -114,7 +117,7 @@ export function elapsedWorkoutMs(session: WorkoutSession, now = Date.now()) {
 function finalize(session: WorkoutSession, now: number, skippedExerciseIds = session.skippedExerciseIds): WorkoutSession {
   return {
     ...session, stage: 'complete', finishedAt: now, activeElapsedMs: elapsedWorkoutMs(session, now), activeSince: null,
-    timerEndsAt: null, pausedRemainingMs: null, pausedFrom: null, pauseReason: null, restTarget: null,
+    timerEndsAt: null, pausedRemainingMs: null, pausedFrom: null, pauseReason: null, restTarget: null, restMode: null,
     skippedExerciseIds: [...new Set(skippedExerciseIds)],
   }
 }
@@ -207,8 +210,9 @@ export function completeWorkoutSet(session: WorkoutSession, program: Program, no
   const isNextRound = next.setNumber !== session.setNumber
   const baseRestSeconds = isNextRound ? program.restBetweenRoundsSeconds : program.exercises[session.exerciseIndex].restAfterSeconds
   const restSeconds = scaledSeconds(baseRestSeconds, session.intensityPercent)
+  const restMode = !isNextRound && program.exercises[session.exerciseIndex].activeRecoveryAfter ? 'active' : 'passive'
   return {
-    ...session, stage: 'rest', completedExerciseIds, completedExerciseIndices, completedSets, skippedExerciseIds, partiallyCompletedExerciseIds: partialIds, skippedStepKeys, restTarget: next,
+    ...session, stage: 'rest', completedExerciseIds, completedExerciseIndices, completedSets, skippedExerciseIds, partiallyCompletedExerciseIds: partialIds, skippedStepKeys, restTarget: next, restMode,
     timerEndsAt: now + restSeconds * 1000, pausedRemainingMs: null,
     counts: emptyCounts(program.exercises[next.exerciseIndex]),
   }
@@ -220,7 +224,7 @@ export function continueAfterRest(session: WorkoutSession, program: Program, now
   const plan = program.exercises[exerciseIndex]
   return {
     ...session, stage: 'exercise', exerciseIndex, setNumber, counts: emptyCounts(plan),
-    timerEndsAt: timerDeadline(plan, now, session.intensityPercent), pausedRemainingMs: null, restTarget: null,
+    timerEndsAt: timerDeadline(plan, now, session.intensityPercent), pausedRemainingMs: null, restTarget: null, restMode: null,
   }
 }
 
