@@ -6,6 +6,7 @@
 .plan-block{padding:19px 20px;border:1px solid var(--line);border-radius:16px;background:#fff}
 .plan-block-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.plan-block-heading .eyebrow{margin-bottom:4px}.plan-block h3{margin:0;font-size:18px;letter-spacing:-.04em}.plan-block-mark{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:#eff4e5;color:#6f8f3b;font-size:13px;font-weight:800}
 .plan-block ol{margin:14px 0 0;padding-left:18px;display:grid;gap:8px}.plan-block li{padding-left:3px;color:#758177;font-size:11px;line-height:1.6}
+.plan-block li:has(.plan-warmup-image){padding:0;display:flex;align-items:center;gap:10px;list-style-position:inside}.plan-warmup-image{flex:none;width:72px;height:62px;object-fit:contain;border:1px solid #edf0e9;border-radius:9px;background:#fff}
 .plan-exercises-section{margin-top:25px}.plan-rest-note{margin:-4px 0 14px;color:#849087;font-size:11px;line-height:1.65}
 .plan-exercise-list{display:grid;gap:10px}
 .plan-exercise-card{min-width:0;overflow:hidden;display:grid;grid-template-columns:minmax(190px,.62fr) minmax(0,1fr);border:1px solid var(--line);border-radius:16px;background:#fff}

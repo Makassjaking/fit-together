@@ -27,7 +27,7 @@ function ExerciseStep({ plan, index, earlyRounds, lateRounds }: {
 
 function PlanBlock({ block }: { block: Program['warmup'] }) {
   const isWarmup = block.title.toLocaleLowerCase('uk').includes('розминка')
-  return <section className="plan-block"><div className="plan-block-heading"><div><p className="eyebrow">{block.duration}</p><h3>{block.title}</h3></div><span className="plan-block-mark" aria-hidden="true">✓</span></div><ol>{block.items.map((item) => <li key={item}>{item}</li>)}</ol>{isWarmup && <p className="plan-dose-note">Рухайся плавно, без ривків і болю, не збільшуй амплітуду до максимуму. Дихай рівномірно; якщо з’являється біль або запаморочення, припини рух.</p>}</section>
+  return <section className="plan-block"><div className="plan-block-heading"><div><p className="eyebrow">{block.duration}</p><h3>{block.title}</h3></div><span className="plan-block-mark" aria-hidden="true">✓</span></div><ol>{block.items.map((item, index) => <li key={item}>{block.illustrationPaths?.[index] && <img className="plan-warmup-image" src={block.illustrationPaths[index]} alt="" loading="lazy" />}<span>{item}</span></li>)}</ol>{isWarmup && <p className="plan-dose-note">Рухайся плавно, без ривків і болю, не збільшуй амплітуду до максимуму. Дихай рівномірно; якщо з’являється біль або запаморочення, припини рух.</p>}</section>
 }
 
 export function ProgramDetailPage({ program }: { program: Program }) {
@@ -63,7 +63,7 @@ export function ProgramDetailPage({ program }: { program: Program }) {
     <section className="plan-duration-panel">
       <div><p className="eyebrow">РОЗРАХУНОК ЧАСУ</p><h2>Тривалість одного заняття</h2></div>
       <div className="plan-duration-phases"><div><span>Тижні 1–2 · 1 коло</span><strong>{formatDuration(earlyDuration)}</strong><small>пауза 15–30 с після вправ</small></div><div><span>Тижні 3–4 · 2 кола</span><strong>{formatDuration(lateDuration)}</strong><small>{program.restBetweenRoundsSeconds} с між колами</small></div></div>
-      <p>Розрахунок враховує універсальну розминку 4 хв, 4 хв заминки, 2 хв підготовки, час дозування, індивідуальні паузи 15–30 секунд після вправ і {program.restBetweenRoundsSeconds} секунд між колами. Часовий еквівалент попереднього дозування розраховано приблизно по 4 секунди на рух; фактичний темп обирай комфортний.</p>
+      <p>Розрахунок враховує 4 хвилини рухів універсальної розминки та сім переходів по 5 секунд (разом 4 хв 35 с), 4 хв заминки, час дозування, індивідуальні паузи 15–30 секунд після вправ і {program.restBetweenRoundsSeconds} секунд між колами. Часовий еквівалент попереднього дозування розраховано приблизно по 4 секунди на рух; фактичний темп обирай комфортний.</p>
     </section>
   </>
 }

@@ -14,7 +14,7 @@ export type ProgramExercise = {
   fromCatalog: boolean
   tracking: ProgramTracking
 }
-export type ProgramBlock = { title: string; duration: string; items: string[] }
+export type ProgramBlock = { title: string; duration: string; items: string[]; illustrationPaths?: string[] }
 export type Program = {
   id: ProgramId
   letter: string
@@ -31,7 +31,7 @@ export type Program = {
 }
 
 const warmup: ProgramBlock = {
-  title: 'Універсальна розминка FIT TOGETHER', duration: '4 хв', items: [
+  title: 'Універсальна розминка FIT TOGETHER', duration: '4 хв 35 с', illustrationPaths: Array.from({ length: 8 }, (_, index) => `/images/warmup/warmup-${String(index + 1).padStart(2, '0')}.gif`), items: [
     '30 с · Повороти голови — стань рівно, опусти плечі та дивись прямо. Повільно поверни голову вправо, повернися в центр і повтори вліво. Плечі й корпус залишай нерухомими.',
     '30 с · Нахили голови в сторони — повільно нахиляй голову до правого плеча, повернися в центр і нахили до лівого. Не піднімай плечі й не натискай руками; рухайся плавно, без надмірної амплітуди.',
     '30 с · Обертання плечима — руки вільно опущені. Піднімай плечі вгору, відводь назад і опускай, малюючи кола. Після кількох повторень зміни напрямок.',
@@ -156,7 +156,7 @@ export function estimateProgramSeconds(program: Program, phase: ProgramPhase, lo
   const betweenExercisesPerRound = program.exercises.slice(0, -1).reduce((total, exercise) => total + Math.round(exercise.restAfterSeconds * multiplier), 0)
   const betweenExercises = betweenExercisesPerRound * rounds
   const betweenRounds = Math.max(0, rounds - 1) * Math.round(program.restBetweenRoundsSeconds * multiplier)
-  const warmupSeconds = 4 * 60
+  const warmupSeconds = 8 * 30 + 7 * 5
   const cooldownSeconds = 4 * 60
   const setupSeconds = 2 * 60
   return work + betweenExercises + betweenRounds + warmupSeconds + cooldownSeconds + setupSeconds

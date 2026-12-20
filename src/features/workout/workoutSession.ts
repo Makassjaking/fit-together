@@ -1,12 +1,12 @@
 import { programs, type Program, type ProgramId, type ProgramExercise } from '../../data/programs'
 import type { WorkoutSetResult } from '../history/workoutHistory'
 
-export type WorkoutStage = 'intro' | 'exercise' | 'rest' | 'paused' | 'complete'
+export type WorkoutStage = 'intro' | 'warmup' | 'warmupTransition' | 'exercise' | 'rest' | 'paused' | 'complete'
 export type WorkoutRestMode = 'active' | 'passive'
 export type WorkoutCounts = number | { left: number; right: number }
 
 export type WorkoutSession = {
-  version: 5
+  version: 6
   sessionId: string
   programId: ProgramId
   stage: WorkoutStage
@@ -26,11 +26,12 @@ export type WorkoutSession = {
   activeSince: number | null
   timerEndsAt: number | null
   pausedRemainingMs: number | null
-  pausedFrom: 'intro' | 'exercise' | 'rest' | null
+  pausedFrom: 'intro' | 'warmup' | 'warmupTransition' | 'exercise' | 'rest' | null
   pauseReason: 'manual' | 'background' | null
   restTarget: { exerciseIndex: number; setNumber: number } | null
   restMode: WorkoutRestMode | null
   skippedStepKeys: string[]
+  warmupIndex: number
 }
 
 export const WORKOUT_STORAGE_KEY = 'fit-together.active-workout.v1'
@@ -41,7 +42,7 @@ export function readWorkoutSession(): WorkoutSession | null {
     if (!raw) return null
     const value = JSON.parse(raw) as Record<string, unknown>
     const programId = value.programId
-    if ((value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['intro', 'exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
+    if ((value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5 && value.version !== 6) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['intro', 'warmup', 'warmupTransition', 'exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
     const parsed = value as unknown as Partial<WorkoutSession>
     const savedExerciseIds = Array.isArray(value.completedExerciseIds) ? value.completedExerciseIds.filter((id): id is string => typeof id === 'string') : []
     const migratedExerciseIndices = programs[programId as ProgramId].exercises.flatMap((exercise, index) => savedExerciseIds.includes(exercise.exerciseId) || (exercise.exerciseId === 'knee-push-up' && savedExerciseIds.includes('wall-push-up')) ? [index] : [])
@@ -57,7 +58,7 @@ export function readWorkoutSession(): WorkoutSession | null {
     }
     return {
       ...parsed,
-      version: 5,
+      version: 6,
       timerEndsAt,
       pausedRemainingMs,
       programId: programId as ProgramId,
@@ -69,6 +70,7 @@ export function readWorkoutSession(): WorkoutSession | null {
       restMode: value.restMode === 'active' || value.restMode === 'passive' ? value.restMode : null,
       skippedStepKeys: Array.isArray(value.skippedStepKeys) ? value.skippedStepKeys : [],
       completedExerciseIndices: Array.isArray(value.completedExerciseIndices) ? value.completedExerciseIndices : migratedExerciseIndices,
+      warmupIndex: typeof value.warmupIndex === 'number' ? Math.max(0, Math.min(programs[programId as ProgramId].warmup.items.length - 1, value.warmupIndex)) : 0,
     } as WorkoutSession
   } catch {
     return null
@@ -103,7 +105,7 @@ export function createWorkoutSession(programId: ProgramId, rounds = 2, now = Dat
     ? `${programId}-${crypto.randomUUID()}`
     : `${programId}-${now}-${Math.random().toString(36).slice(2)}`
   return {
-    version: 5, sessionId, programId, stage: 'intro', exerciseIndex: 0, setNumber: 1, rounds, intensityPercent: Math.max(0, Math.min(75, Math.round(intensityPercent / 15) * 15)), counts: emptyCounts(first),
+    version: 6, sessionId, programId, stage: 'intro', exerciseIndex: 0, setNumber: 1, rounds, intensityPercent: Math.max(0, Math.min(75, Math.round(intensityPercent / 15) * 15)), counts: emptyCounts(first), warmupIndex: 0,
     completedExerciseIds: [], completedExerciseIndices: [], partiallyCompletedExerciseIds: [], skippedExerciseIds: [], completedSets: [], startedAt: now, finishedAt: null,
     activeElapsedMs: 0, activeSince: now, timerEndsAt: now + 10_000, pausedRemainingMs: null,
     pausedFrom: null, pauseReason: null, restTarget: null, restMode: null, skippedStepKeys: [],
@@ -123,7 +125,7 @@ function finalize(session: WorkoutSession, now: number, skippedExerciseIds = ses
 }
 
 export function pauseWorkout(session: WorkoutSession, now = Date.now(), reason: 'manual' | 'background' = 'manual'): WorkoutSession {
-  if (session.stage !== 'intro' && session.stage !== 'exercise' && session.stage !== 'rest') return session
+  if (session.stage !== 'intro' && session.stage !== 'warmup' && session.stage !== 'warmupTransition' && session.stage !== 'exercise' && session.stage !== 'rest') return session
   return {
     ...session, stage: 'paused', pausedFrom: session.stage, pauseReason: reason,
     pausedRemainingMs: session.timerEndsAt === null ? null : Math.max(0, session.timerEndsAt - now),
@@ -132,9 +134,23 @@ export function pauseWorkout(session: WorkoutSession, now = Date.now(), reason: 
 }
 
 export function beginWorkoutExercise(session: WorkoutSession, now = Date.now()): WorkoutSession {
-  if (session.stage !== 'intro') return session
+  if (session.stage !== 'intro' && session.stage !== 'warmupTransition') return session
   const plan = programs[session.programId].exercises[session.exerciseIndex]
   return { ...session, stage: 'exercise', activeSince: session.activeSince ?? now, timerEndsAt: timerDeadline(plan, now, session.intensityPercent), pausedRemainingMs: null, pausedFrom: null, pauseReason: null }
+}
+
+export function beginWorkoutWarmup(session: WorkoutSession, now = Date.now()): WorkoutSession {
+  if (session.stage !== 'intro') return session
+  return { ...session, stage: 'warmup', warmupIndex: 0, timerEndsAt: now + 30_000, pausedRemainingMs: null, pausedFrom: null, pauseReason: null }
+}
+
+export function advanceWorkoutWarmup(session: WorkoutSession, program: Program, now = Date.now()): WorkoutSession {
+  if (session.stage === 'warmup') {
+    if (session.warmupIndex >= program.warmup.items.length - 1) return beginWorkoutExercise({ ...session, stage: 'warmupTransition' }, now)
+    return { ...session, stage: 'warmupTransition', timerEndsAt: now + 5_000, pausedRemainingMs: null }
+  }
+  if (session.stage === 'warmupTransition') return { ...session, stage: 'warmup', warmupIndex: session.warmupIndex + 1, timerEndsAt: now + 30_000, pausedRemainingMs: null }
+  return session
 }
 
 export function resumeWorkout(session: WorkoutSession, now = Date.now()): WorkoutSession {
@@ -235,7 +251,8 @@ export function skipWorkoutStep(session: WorkoutSession, program: Program, now =
     return skipped.stage === 'complete' ? skipped : pauseWorkout(skipped, now, session.pauseReason ?? 'manual')
   }
   if (session.stage === 'rest') return continueAfterRest(session, program, now)
-  if (session.stage === 'intro') return beginWorkoutExercise(session, now)
+  if (session.stage === 'intro') return beginWorkoutWarmup(session, now)
+  if (session.stage === 'warmup' || session.stage === 'warmupTransition') return advanceWorkoutWarmup(session, program, now)
   if (session.stage !== 'exercise') return session
 
   const currentId = program.exercises[session.exerciseIndex].exerciseId
@@ -287,8 +304,24 @@ export function finishWorkoutEarly(session: WorkoutSession, program: Program, no
 }
 
 export function workoutProgress(session: WorkoutSession, program: Program, now = Date.now()) {
-  const totalSteps = program.exercises.length * session.rounds
+  const warmupSteps = program.warmup.items.length * 2 - 1
+  const totalSteps = program.exercises.length * session.rounds + warmupSteps
   let doneSteps = (session.completedSets?.length ?? 0) + (session.skippedStepKeys?.length ?? 0)
+  if (session.stage === 'warmup') {
+    const remaining = Math.max(0, (session.timerEndsAt ?? now) - now)
+    doneSteps += session.warmupIndex + Math.min(1, Math.max(0, 1 - remaining / 30_000))
+  } else if (session.stage === 'warmupTransition') {
+    const remaining = Math.max(0, (session.timerEndsAt ?? now) - now)
+    doneSteps += session.warmupIndex + 1 + Math.min(1, Math.max(0, 1 - remaining / 5_000))
+  } else if (session.stage === 'exercise' || session.stage === 'rest' || session.stage === 'complete') {
+    doneSteps += warmupSteps
+  } else if (session.stage === 'paused' && (session.pausedFrom === 'exercise' || session.pausedFrom === 'rest')) {
+    doneSteps += warmupSteps
+  } else if (session.stage === 'paused' && session.pausedFrom === 'warmup') {
+    doneSteps += session.warmupIndex + Math.min(1, Math.max(0, 1 - (session.pausedRemainingMs ?? 30_000) / 30_000))
+  } else if (session.stage === 'paused' && session.pausedFrom === 'warmupTransition') {
+    doneSteps += session.warmupIndex + 1 + Math.min(1, Math.max(0, 1 - (session.pausedRemainingMs ?? 5_000) / 5_000))
+  }
   if (session.stage === 'exercise' || session.stage === 'paused') {
     const pausedDuringExercise = session.stage === 'paused' && session.pausedFrom === 'exercise'
     const pausedDuringRest = session.stage === 'paused' && session.pausedFrom === 'rest'
