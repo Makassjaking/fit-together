@@ -4,7 +4,7 @@ import { ProgramCard } from '../../shared/components/ProgramCard'
 
 export function ProgramsPage() {
   return <>
-    <PageIntro eyebrow="ТВІЙ РИТМ · ТВОЯ КОМАНДА" title="Тренування" description="Три заняття на тиждень у помірному темпі. Оберіть програму, щоб побачити порядок вправ і розрахунок часу." />
+    <PageIntro eyebrow="ТВІЙ РИТМ · ТВОЯ КОМАНДА" title="Тренування" description="Обери картку A, B або C. Натисни велику кнопку «Почати тренування», щоб перейти до налаштування й запуску заняття." />
     <section className="program-section program-list-section">
       <div className="program-grid">{programList.map((program) => <ProgramCard key={program.id} program={program} />)}</div>
       <div className="notice-card"><span className="notice-mark">i</span><p>Рекомендований ритм: понеділок — A, середа — B, п’ятниця — C. Між заняттями — день без силового тренування для відновлення.</p></div>
