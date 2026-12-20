@@ -77,17 +77,21 @@ function getAudioContext() {
 /** Call directly from a tap/click so mobile browsers can unlock audio playback. */
 export function unlockAudio() {
   const context = getAudioContext()
-  if (context?.state === 'suspended') void context.resume().catch(() => undefined)
-  // Mobile browsers may require speech playback to be initiated by a user gesture.
-  // A silent utterance primes the speech engine without adding an audible prompt.
-  if (canSpeak()) {
+  if (context) {
+    // iOS Safari can report `interrupted` after audio focus changes. Treat every
+    // non-running state as needing a fresh resume from this direct user action.
+    if (context.state !== 'running') void context.resume().catch(() => undefined)
+    // Starting a near-silent node in the tap handler primes Web Audio on iOS.
     try {
-      const warmup = new SpeechSynthesisUtterance(' ')
-      warmup.volume = 0
-      warmup.rate = 10
-      window.speechSynthesis.speak(warmup)
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      gain.gain.value = 0.0001
+      oscillator.connect(gain)
+      gain.connect(context.destination)
+      oscillator.start()
+      oscillator.stop(context.currentTime + 0.025)
     } catch {
-      // Speech can still work on the next explicit workout prompt.
+      // The next tap can retry unlocking the context if iOS denied this attempt.
     }
   }
 }
@@ -206,7 +210,15 @@ export function playWorkoutCue(cue: WorkoutCue, settings = readAudioSettings()) 
   if (!settings.soundsEnabled || settings.volume <= 0 || document.visibilityState === 'hidden') return false
   const context = getAudioContext()
   if (!context) return false
-  if (context.state === 'suspended') void context.resume().catch(() => undefined)
+  if (context.state !== 'running') {
+    // Safari may suspend or interrupt the context between cues. Resume and retry
+    // this cue once the browser confirms audio can render; never queue it while
+    // the page is hidden, so background cues cannot play late.
+    void context.resume().then(() => {
+      if (context.state === 'running' && document.visibilityState !== 'hidden') playWorkoutCue(cue, settings)
+    }).catch(() => undefined)
+    return true
+  }
 
   const now = context.currentTime
   let startAt = Math.max(now + 0.01, nextSoundAt)
@@ -346,7 +358,9 @@ export function speakWorkoutText(text: string, settings = readAudioSettings(), e
     pendingSpeechCount += 1
     scheduleFallback(delayUntilFallback)
     window.speechSynthesis.speak(utterance)
-    if (window.speechSynthesis.paused) window.speechSynthesis.resume()
+    // WebKit can leave a newly queued utterance paused after an audio-session
+    // interruption; resume is safe when it is already active.
+    window.speechSynthesis.resume()
     return true
   } catch {
     if (finishCurrent) finishCurrent()
