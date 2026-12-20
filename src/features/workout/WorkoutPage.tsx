@@ -11,6 +11,19 @@ import {
 } from './workoutSession'
 import './workout.css'
 
+const spokenExerciseNames: Record<string, string> = {
+  squat: 'Squats', 'knee-push-up': 'Knee push-ups', 'glute-bridge': 'Glute bridges', 'bird-dog': 'Bird dog',
+  'knee-cross-touch': 'Cross-body knee raises', 'calf-raise': 'Calf raises', 'hip-hinge': 'Hip hinge', 'wall-angels': 'Wall angels',
+  'standing-side-leg-raise': 'Standing side leg raises', 'dead-bug': 'Dead bug', 'standing-side-crunch': 'Standing side bends',
+  'biceps-isometric': 'Biceps hold', 'seated-leg-extension': 'Seated leg extensions', 'seated-knee-raise': 'Seated bent-knee raises',
+  'wide-squat': 'Wide squats', 'lateral-arm-raise': 'Side arm raises', 'jumping-jacks': 'Low-impact jumping jacks',
+  'front-jacks': 'Front jacks', 'squat-touches': 'Squat touches', 'high-knees': 'High knees march',
+  'alternate-knee-raises': 'Alternating knee raises', 'speed-skaters': 'Low-impact speed skaters',
+  'seated-bent-knee-tucks': 'Seated bent-knee tucks', 'seated-alternating-leg-extensions': 'Alternating seated leg extensions',
+  'seated-straight-leg-raise': 'Seated straight-leg raises', 'seated-alternating-leg-moves': 'Seated leg open and close',
+  'side-knee-raise': 'Standing side knee-to-elbow crunches',
+}
+
 function WorkoutTopbar({ programId, active, onCollapse }: { programId: ProgramId; active: boolean; onCollapse?: () => void }) {
   return <header className="workout-topbar"><a href={`#/programs/${programId}`} onClick={onCollapse}><span aria-hidden="true">←</span> {active ? 'Згорнути заняття' : 'До програми'}</a><span className="workout-brand">FIT <b>TOGETHER</b></span></header>
 }
@@ -33,12 +46,12 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       const plan = programs[next.programId].exercises[next.exerciseIndex]
       const exercise = exercisesById[plan.exerciseId]
       playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
-      speakWorkoutText(`Наступна вправа: ${exercise.name}. ${plan.prescription}`)
+      speakWorkoutText(`Наступна вправа: ${exercise.name}. ${plan.prescription}`, undefined, `Next exercise: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
     }
     if (next?.stage === 'rest' && previous?.stage === 'exercise') playWorkoutCue('restStart')
     if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
       playWorkoutCue('workoutComplete')
-      speakWorkoutText('Тренування завершено. Чудова робота!')
+      speakWorkoutText('Тренування завершено. Чудова робота!', undefined, 'Workout complete. Great work!')
       const record = createWorkoutHistoryRecord(next)
       if (record) {
         const result = saveWorkoutHistoryRecord(record)
@@ -106,6 +119,17 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   }, [now, session, program, commit])
 
   const warnedRestRef = useRef<string | null>(null)
+  const countdownCueRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!session || (session.stage !== 'exercise' && session.stage !== 'rest') || session.timerEndsAt === null || document.visibilityState === 'hidden') return
+    const secondsRemaining = Math.ceil((session.timerEndsAt - now) / 1000)
+    if (secondsRemaining < 1 || secondsRemaining > 5) return
+    const key = `${session.sessionId}:${session.stage}:${session.exerciseIndex}:${session.setNumber}:${session.timerEndsAt}:${secondsRemaining}`
+    if (countdownCueRef.current === key) return
+    countdownCueRef.current = key
+    playWorkoutCue('countdown')
+  }, [session, now])
+
   useEffect(() => {
     if (session?.stage !== 'rest' || !session.restTarget || document.visibilityState === 'hidden') return
     const remaining = (session.timerEndsAt ?? now) - now
@@ -118,7 +142,8 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     const nextPlan = program?.exercises[session.restTarget.exerciseIndex]
     const nextName = nextPlan ? exercisesById[nextPlan.exerciseId].name : ''
     playWorkoutCue('restWarning', settings)
-    speakWorkoutText(`За три секунди відпочинок завершиться. Наступна вправа: ${nextName}.`, settings)
+    const nextId = nextPlan?.exerciseId ?? ''
+    speakWorkoutText(`За три секунди відпочинок завершиться. Наступна вправа: ${nextName}.`, settings, `Rest ends in three seconds. Next exercise: ${spokenExerciseNames[nextId] ?? 'exercise'}.`)
   }, [session, now, program])
 
   useEffect(() => {

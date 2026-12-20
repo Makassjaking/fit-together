@@ -61,7 +61,7 @@ export const programs: Record<ProgramId, Program> = {
     id: 'a', letter: 'A', title: 'Все тіло', description: 'Загальна активація ніг, сідниць, верхньої частини тіла й корпуса.', focus: 'Загальна активація', duration: '22–34 хв', tone: 'moss',
     exercises: [
       item('squat', 48),
-      item('wall-push-up', 48),
+      item('knee-push-up', 30),
       item('glute-bridge', 60),
       item('bird-dog', 80, { alternateSides: true }),
       item('calf-raise', 60),
@@ -93,13 +93,13 @@ export const programs: Record<ProgramId, Program> = {
     exercises: [
       item('standing-side-leg-raise', 96, { alternateSides: true }),
       item('seated-knee-raise', 48),
+      item('knee-push-up', 30),
       item('jumping-jacks', 30),
       item('front-jacks', 30),
       item('alternate-knee-raises', 80, { alternateSides: true }),
       item('seated-alternating-leg-extensions', 80, { alternateSides: true }),
       item('seated-alternating-leg-moves', 40),
       item('side-knee-raise', 80, { alternateSides: true }),
-      item('wall-push-up', 48),
       item('wall-angels', 48),
     ],
     warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,

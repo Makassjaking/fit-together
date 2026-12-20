@@ -7,6 +7,7 @@ import { useWorkoutHistory } from './useWorkoutHistory'
 import './history.css'
 
 const dateTime = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const historicalExerciseName = (id: string) => id === 'wall-push-up' ? 'Віджимання від стіни' : exercisesById[id]?.name ?? 'Невідома вправа'
 
 export function HistoryPage() {
   const { records, error } = useWorkoutHistory()
@@ -36,12 +37,12 @@ export function HistoryPage() {
             <div className="history-record-summary"><span>Завершено вправ <b>{completedExerciseCount} / {program.exercises.length}</b></span><span>Частково виконано <b>{record.partiallyCompletedExerciseIds?.length ?? 0}</b></span><span>Пропущено <b>{record.skippedExerciseIds.length}</b></span><span>Завершено етапів <b>{record.completedSets.length}</b></span></div>
             <h3>Виконані етапи</h3>
             {record.completedSets.length ? <ul>{record.completedSets.map((set, index) => {
-              const exerciseName = exercisesById[set.exerciseId]?.name ?? 'Вправа з попередньої версії каталогу'
+              const exerciseName = historicalExerciseName(set.exerciseId)
               const dose = set.repetitions === null ? `${set.durationSeconds ?? 0} с` : typeof set.repetitions === 'number' ? `${set.repetitions} повторень` : `${set.repetitions.left} + ${set.repetitions.right} повторень на сторони`
               return <li key={`${set.exerciseIndex ?? set.exerciseId}-${set.setNumber}-${index}`}><span>{exerciseName}</span><small>Коло {set.setNumber} · {dose}</small></li>
             })}</ul> : <p className="history-no-sets">Підходи ще не були завершені.</p>}
-            {(record.partiallyCompletedExerciseIds?.length ?? 0) > 0 && <p className="history-skipped-detail"><strong>Частково виконано:</strong> {record.partiallyCompletedExerciseIds.map((id) => exercisesById[id]?.name ?? 'Невідома вправа').join(', ')}</p>}
-            {record.skippedExerciseIds.length > 0 && <p className="history-skipped-detail"><strong>Пропущені вправи:</strong> {record.skippedExerciseIds.map((id) => exercisesById[id]?.name ?? 'Невідома вправа').join(', ')}</p>}
+            {(record.partiallyCompletedExerciseIds?.length ?? 0) > 0 && <p className="history-skipped-detail"><strong>Частково виконано:</strong> {record.partiallyCompletedExerciseIds.map(historicalExerciseName).join(', ')}</p>}
+            {record.skippedExerciseIds.length > 0 && <p className="history-skipped-detail"><strong>Пропущені вправи:</strong> {record.skippedExerciseIds.map(historicalExerciseName).join(', ')}</p>}
             <button className="history-delete-button" type="button" onClick={() => removeRecord(record.id)}>Видалити запис</button>
           </div>
         </details>

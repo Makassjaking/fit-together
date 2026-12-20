@@ -5,7 +5,7 @@ export type AudioSettings = {
   restWarningEnabled: boolean
 }
 
-export type WorkoutCue = 'exerciseStart' | 'timerEnd' | 'restStart' | 'restEnd' | 'restWarning' | 'workoutComplete' | 'test'
+export type WorkoutCue = 'exerciseStart' | 'timerEnd' | 'restStart' | 'restEnd' | 'restWarning' | 'countdown' | 'workoutComplete' | 'test'
 
 export const AUDIO_SETTINGS_KEY = 'fit-together.audio-settings.v1'
 export const AUDIO_SETTINGS_EVENT = 'fit-together:audio-settings-change'
@@ -78,6 +78,7 @@ const cueNotes: Record<WorkoutCue, number[]> = {
   restStart: [494],
   restEnd: [523, 659, 784],
   restWarning: [659, 587],
+  countdown: [880],
   workoutComplete: [523, 659, 784, 1047],
   test: [659, 784],
 }
@@ -115,11 +116,28 @@ export function canSpeak() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
 }
 
-export function speakWorkoutText(text: string, settings = readAudioSettings()) {
+function preferredVoice() {
+  if (!canSpeak()) return null
+  const voices = window.speechSynthesis.getVoices()
+  return voices.find((voice) => /^uk(?:-|$)/i.test(voice.lang))
+    ?? voices.find((voice) => /^en(?:-|$)/i.test(voice.lang))
+    ?? null
+}
+
+export function speechLanguage() {
+  const voice = preferredVoice()
+  return voice?.lang.toLowerCase().startsWith('uk') ? 'uk' : voice?.lang.toLowerCase().startsWith('en') ? 'en' : null
+}
+
+export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text) {
   if (!settings.voiceEnabled || settings.volume <= 0 || document.visibilityState === 'hidden' || !canSpeak()) return false
   try {
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'uk-UA'
+    const voice = preferredVoice()
+    if (!voice) return false
+    const isUkrainian = /^uk(?:-|$)/i.test(voice.lang)
+    const utterance = new SpeechSynthesisUtterance(isUkrainian ? text : englishText)
+    utterance.voice = voice
+    utterance.lang = voice.lang
     utterance.rate = 0.96
     utterance.pitch = 1
     utterance.volume = Math.min(1, Math.max(0, settings.volume / 100))

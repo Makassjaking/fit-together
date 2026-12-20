@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/components/Icon'
 import { PageIntro } from '../../shared/components/PageIntro'
 import {
-  canSpeak, playWorkoutCue, readAudioSettings, speakWorkoutText, unlockAudio,
+  canSpeak, playWorkoutCue, readAudioSettings, speakWorkoutText, speechLanguage, unlockAudio,
   stopAudioForBackground, writeAudioSettings, type AudioSettings,
 } from './audioSettings'
 import './settings.css'
@@ -61,9 +61,11 @@ export function SettingsPage() {
       setAudioStatus('Гучність встановлена на 0%. Підніми повзунок, щоб почути голос.')
       return
     }
-    setAudioStatus(speakWorkoutText('Наступна вправа: присідання. Сорок секунд.', { ...settings, voiceEnabled: true })
-      ? 'Українська голосова підказка відтворюється.'
-      : 'Браузер не запустив голос. Спробуй натиснути кнопку ще раз.')
+    const language = speechLanguage()
+    const played = speakWorkoutText('Наступна вправа: присідання. Тридцять секунд.', { ...settings, voiceEnabled: true }, 'Next exercise: squats. Thirty seconds.')
+    setAudioStatus(played
+      ? language === 'uk' ? 'Тестова підказка звучить українською.' : 'Український голос недоступний; тестова підказка звучить англійською.'
+      : 'У браузері не знайдено українського або англійського голосу. Звукові сигнали працюватимуть окремо.')
   }
 
   return <>
@@ -72,7 +74,7 @@ export function SettingsPage() {
     <section className="audio-settings-panel" aria-labelledby="audio-settings-title">
       <div className="audio-settings-heading"><span className="setting-icon"><Icon name="settings" /></span><div><p className="eyebrow">ПІД ЧАС ЗАНЯТТЯ</p><h2 id="audio-settings-title">Звук і голос</h2></div></div>
       <SettingSwitch label="Звукові сигнали" description="Початок вправи, відпочинок і завершення." checked={settings.soundsEnabled} onChange={(soundsEnabled) => update({ soundsEnabled })} />
-      <SettingSwitch label="Голосові підказки українською" description="Назва вправи, дозування та завершення заняття." checked={settings.voiceEnabled} onChange={(voiceEnabled) => update({ voiceEnabled })} />
+      <SettingSwitch label="Голосові підказки" description="Український голос; якщо його немає — англійський." checked={settings.voiceEnabled} onChange={(voiceEnabled) => update({ voiceEnabled })} />
       <SettingSwitch label="Попередження за 3 секунди" description="Сигнал і голос перед завершенням відпочинку." checked={settings.restWarningEnabled} onChange={(restWarningEnabled) => update({ restWarningEnabled })} />
 
       <label className="audio-volume-row" htmlFor="audio-volume">
@@ -82,7 +84,7 @@ export function SettingsPage() {
       </label>
 
       <div className="audio-test-actions"><button type="button" className="button button-outline" onClick={testSound}>Прослухати сигнал</button><button type="button" className="button button-dark" onClick={testVoice}>Перевірити голос</button></div>
-      <p className="audio-settings-note" role="status" aria-live="polite">{audioStatus || (!canSpeak() ? 'Голосовий синтез залежить від можливостей браузера; сигнали працюють незалежно.' : 'Для першого запуску аудіо натисни кнопку тесту або початку тренування.')}</p>
+      <p className="audio-settings-note" role="status" aria-live="polite">{audioStatus || (!canSpeak() ? 'Голосовий синтез залежить від можливостей браузера; сигнали працюють незалежно.' : 'Спочатку використовується український голос, а за його відсутності — англійський. Перевір звучання кнопкою нижче.')}</p>
     </section>
 
     <section className="settings-list" aria-label="Інші налаштування">

@@ -41,7 +41,7 @@ export function readWorkoutSession(): WorkoutSession | null {
     if ((value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
     const parsed = value as unknown as Partial<WorkoutSession>
     const savedExerciseIds = Array.isArray(value.completedExerciseIds) ? value.completedExerciseIds.filter((id): id is string => typeof id === 'string') : []
-    const migratedExerciseIndices = programs[programId as ProgramId].exercises.flatMap((exercise, index) => savedExerciseIds.includes(exercise.exerciseId) ? [index] : [])
+    const migratedExerciseIndices = programs[programId as ProgramId].exercises.flatMap((exercise, index) => savedExerciseIds.includes(exercise.exerciseId) || (exercise.exerciseId === 'knee-push-up' && savedExerciseIds.includes('wall-push-up')) ? [index] : [])
     const exerciseIndex = typeof parsed.exerciseIndex === 'number' ? parsed.exerciseIndex : 0
     const currentPlan = programs[programId as ProgramId].exercises[exerciseIndex]
     let timerEndsAt = typeof parsed.timerEndsAt === 'number' ? parsed.timerEndsAt : null
