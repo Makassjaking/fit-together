@@ -9,6 +9,7 @@ export type ProgramExercise = {
   exerciseId: string
   prescription: string
   secondsPerSet: number
+  restAfterSeconds: number
   fromCatalog: boolean
   tracking: ProgramTracking
 }
@@ -25,7 +26,6 @@ export type Program = {
   warmup: ProgramBlock
   cooldown: ProgramBlock
   rounds: Record<ProgramPhase, number>
-  restBetweenExercisesSeconds: number
   restBetweenRoundsSeconds: number
 }
 
@@ -48,10 +48,41 @@ const cooldown: ProgramBlock = {
 
 const item = (exerciseId: string, secondsPerSet: number, options: { alternateSides?: boolean; sideSeconds?: number } = {}): ProgramExercise => {
   if (!exercisesById[exerciseId]) throw new Error(`Невідома вправа в програмі: ${exerciseId}`)
+  const restAfterSeconds = restAfterExercise[exerciseId] ?? 20
   const prescription = options.sideSeconds
     ? `${secondsPerSet} секунд · по ${options.sideSeconds} с на сторону`
     : options.alternateSides ? `${secondsPerSet} секунд · чергуй сторони` : `${secondsPerSet} секунд`
-  return { exerciseId, prescription, secondsPerSet, fromCatalog: false, tracking: { kind: 'timer', seconds: secondsPerSet, ...options } }
+  return { exerciseId, prescription, secondsPerSet, restAfterSeconds, fromCatalog: false, tracking: { kind: 'timer', seconds: secondsPerSet, ...options } }
+}
+
+const restAfterExercise: Record<string, number> = {
+  squat: 30,
+  'knee-push-up': 30,
+  'glute-bridge': 25,
+  'bird-dog': 25,
+  'knee-cross-touch': 25,
+  'calf-raise': 15,
+  'hip-hinge': 20,
+  'wall-angels': 15,
+  'standing-side-leg-raise': 25,
+  'dead-bug': 30,
+  'standing-side-crunch': 20,
+  'biceps-isometric': 15,
+  'seated-leg-extension': 20,
+  'seated-knee-raise': 25,
+  'wide-squat': 30,
+  'lateral-arm-raise': 15,
+  'jumping-jacks': 30,
+  'front-jacks': 25,
+  'squat-touches': 25,
+  'high-knees': 30,
+  'alternate-knee-raises': 25,
+  'speed-skaters': 30,
+  'seated-bent-knee-tucks': 25,
+  'seated-alternating-leg-extensions': 25,
+  'seated-straight-leg-raise': 30,
+  'seated-alternating-leg-moves': 20,
+  'side-knee-raise': 25,
 }
 
 const threeWeekStructure = { weeks1to2: 1, weeks3to4: 2 }
@@ -70,7 +101,7 @@ export const programs: Record<ProgramId, Program> = {
       item('high-knees', 30),
       item('seated-bent-knee-tucks', 40),
     ],
-    warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
   },
   b: {
     id: 'b', letter: 'B', title: 'Спина, корпус і мобільність', description: 'Силова робота ніг і плечей разом зі стабілізацією та координацією.', focus: 'Стабільність і координація', duration: '25–41 хв', tone: 'clay',
@@ -86,7 +117,7 @@ export const programs: Record<ProgramId, Program> = {
       item('knee-cross-touch', 80, { alternateSides: true }),
       item('seated-straight-leg-raise', 40),
     ],
-    warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
   },
   c: {
     id: 'c', letter: 'C', title: 'Кардіо та витривалість', description: 'Крокові кардіорухи, робота корпуса й верхньої частини тіла без стрибків.', focus: 'Ритм і витривалість', duration: '24–40 хв', tone: 'sky',
@@ -102,7 +133,7 @@ export const programs: Record<ProgramId, Program> = {
       item('side-knee-raise', 80, { alternateSides: true }),
       item('wall-angels', 48),
     ],
-    warmup, cooldown, rounds: threeWeekStructure, restBetweenExercisesSeconds: 25, restBetweenRoundsSeconds: 75,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
   },
 }
 
@@ -115,7 +146,8 @@ export function roundsForPhase(program: Program, phase: ProgramPhase) {
 export function estimateProgramSeconds(program: Program, phase: ProgramPhase) {
   const rounds = roundsForPhase(program, phase)
   const work = program.exercises.reduce((total, exercise) => total + exercise.secondsPerSet, 0) * rounds
-  const betweenExercises = Math.max(0, program.exercises.length - 1) * program.restBetweenExercisesSeconds * rounds
+  const betweenExercisesPerRound = program.exercises.slice(0, -1).reduce((total, exercise) => total + exercise.restAfterSeconds, 0)
+  const betweenExercises = betweenExercisesPerRound * rounds
   const betweenRounds = Math.max(0, rounds - 1) * program.restBetweenRoundsSeconds
   const warmupSeconds = 5 * 60
   const cooldownSeconds = 4 * 60

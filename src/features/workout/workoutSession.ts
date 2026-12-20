@@ -191,7 +191,7 @@ export function completeWorkoutSet(session: WorkoutSession, program: Program, no
     ? { exerciseIndex: 0, setNumber: session.setNumber + 1 }
     : { exerciseIndex: session.exerciseIndex + 1, setNumber: session.setNumber }
   const isNextRound = next.setNumber !== session.setNumber
-  const restSeconds = isNextRound ? program.restBetweenRoundsSeconds : program.restBetweenExercisesSeconds
+  const restSeconds = isNextRound ? program.restBetweenRoundsSeconds : program.exercises[session.exerciseIndex].restAfterSeconds
   return {
     ...session, stage: 'rest', completedExerciseIds, completedExerciseIndices, completedSets, skippedExerciseIds, partiallyCompletedExerciseIds: partialIds, skippedStepKeys, restTarget: next,
     timerEndsAt: now + restSeconds * 1000, pausedRemainingMs: null,
