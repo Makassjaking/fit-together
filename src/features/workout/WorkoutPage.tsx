@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { exercisesById } from '../../data/exercises'
 import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise, type ProgramPhase } from '../../data/programs'
 import { Icon } from '../../shared/components/Icon'
-import { playWorkoutCue, readAudioSettings, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
+import { playWorkoutCue, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
 import { createWorkoutHistoryRecord, readWorkoutHistory, saveWorkoutHistoryRecord } from '../history/workoutHistory'
 import {
   completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
@@ -46,7 +46,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       const plan = programs[next.programId].exercises[next.exerciseIndex]
       const exercise = exercisesById[plan.exerciseId]
       playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
-      speakWorkoutText(`Наступна вправа: ${exercise.name}. ${plan.prescription}`, undefined, `Next exercise: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
+      speakWorkoutText(`Починай: ${exercise.name}. ${plan.prescription}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
     }
     if (next?.stage === 'rest' && previous?.stage === 'exercise') playWorkoutCue('restStart')
     if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
@@ -118,7 +118,6 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     }
   }, [now, session, program, commit])
 
-  const warnedRestRef = useRef<string | null>(null)
   const countdownCueRef = useRef<string | null>(null)
   useEffect(() => {
     if (!session || (session.stage !== 'exercise' && session.stage !== 'rest') || session.timerEndsAt === null || document.visibilityState === 'hidden') return
@@ -130,20 +129,18 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     playWorkoutCue('countdown')
   }, [session, now])
 
+  const restPreviewRef = useRef<string | null>(null)
   useEffect(() => {
-    if (session?.stage !== 'rest' || !session.restTarget || document.visibilityState === 'hidden') return
-    const remaining = (session.timerEndsAt ?? now) - now
-    if (remaining > 3000 || remaining <= 0) return
-    const warningKey = `${session.startedAt}:${session.restTarget.exerciseIndex}:${session.restTarget.setNumber}`
-    if (warnedRestRef.current === warningKey) return
-    const settings = readAudioSettings()
-    if (!settings.restWarningEnabled) return
-    warnedRestRef.current = warningKey
+    if (session?.stage !== 'rest' || !session.restTarget || session.timerEndsAt === null || document.visibilityState === 'hidden') return
+    const remaining = session.timerEndsAt - now
+    if (remaining > 10_000 || remaining <= 5_000) return
+    const previewKey = `${session.sessionId}:${session.restTarget.exerciseIndex}:${session.restTarget.setNumber}:${session.timerEndsAt}`
+    if (restPreviewRef.current === previewKey) return
+    restPreviewRef.current = previewKey
     const nextPlan = program?.exercises[session.restTarget.exerciseIndex]
-    const nextName = nextPlan ? exercisesById[nextPlan.exerciseId].name : ''
-    playWorkoutCue('restWarning', settings)
-    const nextId = nextPlan?.exerciseId ?? ''
-    speakWorkoutText(`За три секунди відпочинок завершиться. Наступна вправа: ${nextName}.`, settings, `Rest ends in three seconds. Next exercise: ${spokenExerciseNames[nextId] ?? 'exercise'}.`)
+    if (!nextPlan) return
+    const nextExercise = exercisesById[nextPlan.exerciseId]
+    speakWorkoutText(`Наступна вправа: ${nextExercise.name}. Приготуйся.`, undefined, `Next exercise: ${spokenExerciseNames[nextPlan.exerciseId] ?? 'exercise'}. Get ready.`)
   }, [session, now, program])
 
   useEffect(() => {
@@ -218,7 +215,9 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       <div className="workout-progress-track" role="progressbar" aria-label="Прогрес тренування" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
 
       {showingRest ? <section className="workout-stage-card workout-rest-stage">
-        <p className="eyebrow">ЧАС ВІДНОВИТИ ДИХАННЯ</p><h1>Відпочинок</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div><p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p><p className="workout-rest-hint">Можеш розслабити плечі та підготувати місце для наступного підходу.</p>
+        <p className="eyebrow">ЧАС ВІДНОВИТИ ДИХАННЯ</p><h1>Відпочинок</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div>
+        {timerRemaining <= 10_000 ? <div className="workout-rest-preview"><img src={exercise.illustration} alt="" /><div><span>НАСТУПНА ВПРАВА</span><strong>{exercise.name}</strong><small>{plan.prescription}</small></div></div> : <p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p>}
+        <p className="workout-rest-hint">Можеш розслабити плечі та підготувати місце для наступного підходу.</p>
       </section> : <section className="workout-stage-card">
         <div className="workout-current-title"><div><p className="eyebrow">{exercise.groups[0]}</p><h1>{exercise.name}</h1></div><span className="workout-current-dose">{plan.prescription}</span></div>
         <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>

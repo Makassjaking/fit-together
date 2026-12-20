@@ -2,10 +2,9 @@ export type AudioSettings = {
   soundsEnabled: boolean
   voiceEnabled: boolean
   volume: number
-  restWarningEnabled: boolean
 }
 
-export type WorkoutCue = 'exerciseStart' | 'timerEnd' | 'restStart' | 'restEnd' | 'restWarning' | 'countdown' | 'workoutComplete' | 'test'
+export type WorkoutCue = 'exerciseStart' | 'timerEnd' | 'restStart' | 'restEnd' | 'countdown' | 'workoutComplete' | 'test'
 
 export const AUDIO_SETTINGS_KEY = 'fit-together.audio-settings.v1'
 export const AUDIO_SETTINGS_EVENT = 'fit-together:audio-settings-change'
@@ -14,7 +13,6 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   soundsEnabled: true,
   voiceEnabled: true,
   volume: 65,
-  restWarningEnabled: true,
 }
 
 let audioContext: AudioContext | null = null
@@ -32,7 +30,6 @@ export function readAudioSettings(): AudioSettings {
       volume: typeof value.volume === 'number' && Number.isFinite(value.volume)
         ? Math.min(100, Math.max(0, Math.round(value.volume)))
         : DEFAULT_AUDIO_SETTINGS.volume,
-      restWarningEnabled: typeof value.restWarningEnabled === 'boolean' ? value.restWarningEnabled : DEFAULT_AUDIO_SETTINGS.restWarningEnabled,
     }
   } catch {
     return DEFAULT_AUDIO_SETTINGS
@@ -77,7 +74,6 @@ const cueNotes: Record<WorkoutCue, number[]> = {
   timerEnd: [587, 784],
   restStart: [494],
   restEnd: [523, 659, 784],
-  restWarning: [659, 587],
   countdown: [880],
   workoutComplete: [523, 659, 784, 1047],
   test: [659, 784],
@@ -94,7 +90,7 @@ export function playWorkoutCue(cue: WorkoutCue, settings = readAudioSettings()) 
   for (const frequency of cueNotes[cue]) {
     const oscillator = context.createOscillator()
     const gain = context.createGain()
-    const duration = cue === 'restWarning' ? 0.075 : 0.09
+    const duration = 0.09
     oscillator.type = 'sine'
     oscillator.frequency.setValueAtTime(frequency, startAt)
     gain.gain.setValueAtTime(0.0001, startAt)

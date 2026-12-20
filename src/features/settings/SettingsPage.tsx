@@ -75,7 +75,6 @@ export function SettingsPage() {
       <div className="audio-settings-heading"><span className="setting-icon"><Icon name="settings" /></span><div><p className="eyebrow">ПІД ЧАС ЗАНЯТТЯ</p><h2 id="audio-settings-title">Звук і голос</h2></div></div>
       <SettingSwitch label="Звукові сигнали" description="Початок вправи, відпочинок і завершення." checked={settings.soundsEnabled} onChange={(soundsEnabled) => update({ soundsEnabled })} />
       <SettingSwitch label="Голосові підказки" description="Український голос; якщо його немає — англійський." checked={settings.voiceEnabled} onChange={(voiceEnabled) => update({ voiceEnabled })} />
-      <SettingSwitch label="Попередження за 3 секунди" description="Сигнал і голос перед завершенням відпочинку." checked={settings.restWarningEnabled} onChange={(restWarningEnabled) => update({ restWarningEnabled })} />
 
       <label className="audio-volume-row" htmlFor="audio-volume">
         <span><strong>Гучність</strong><small>Окремо для сигналів і голосу</small></span>
