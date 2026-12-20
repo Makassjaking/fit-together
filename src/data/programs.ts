@@ -30,28 +30,17 @@ export type Program = {
   restBetweenRoundsSeconds: number
 }
 
-const warmups: Record<ProgramId, ProgramBlock> = {
-  a: { title: 'Розминка A · Понеділок', duration: '2 хв 30 с', items: [
-    '30 с · Невеликі повороти голови — повільно вправо й вліво, без закидання назад і повних кіл.',
-    '30 с · Обертання плечима — плавні кола вперед і назад.',
-    '30 с · Колові рухи кистями — з’єднай руки перед собою та обертай кистями в обидва боки.',
-    '30 с · Колові рухи тазом — руки на поясі, плавно обертай таз за годинниковою стрілкою та проти неї.',
-    '30 с · Перекати стопи — перенось вагу з п’ят на передню частину стоп, не відриваючи стопи повністю від підлоги.',
-  ] },
-  b: { title: 'Розминка B · Середа', duration: '2 хв 30 с', items: [
-    '30 с · Обертання передпліч — зігни руки в ліктях і виконуй кругові рухи передпліччями.',
-    '30 с · Розведення лопаток — витягни руки перед собою та плавно розводь і зводь лопатки.',
-    '30 с · Повороти грудного відділу — руки зігни перед грудьми та плавно повертай верхню частину корпуса вправо й вліво.',
-    '30 с · Колові рухи колінами — стопи разом, коліна трохи зігнуті; виконуй невеликі колові рухи.',
-    '30 с · Обертання гомілковостопними суглобами — по черзі піднімай стопу та обертай нею в обидва боки.',
-  ] },
-  c: { title: 'Розминка C · П’ятниця', duration: '2 хв 30 с', items: [
-    '30 с · Стискання та розтискання кулаків — активно стискай пальці в кулак і повністю розслабляй кисті.',
-    '30 с · Рухи плечима вперед і назад — плавно подавай плечі вперед, потім відводь назад, не піднімай до вух.',
-    '30 с · Нахили голови в сторони — нахиляй голову до правого та лівого плеча без натискання руками.',
-    '30 с · Перенесення ваги з ноги на ногу — стій із ногами на ширині плечей і плавно перенось вагу з боку в бік.',
-    '30 с · Пружні рухи гомілкостопом — вистав одну ногу вперед і плавно подавай коліно над стопою, не відриваючи п’яту; потім зміни ногу.',
-  ] },
+const warmup: ProgramBlock = {
+  title: 'Універсальна розминка FIT TOGETHER', duration: '4 хв', items: [
+    '30 с · Повороти голови — стань рівно, опусти плечі та дивись прямо. Повільно поверни голову вправо, повернися в центр і повтори вліво. Плечі й корпус залишай нерухомими.',
+    '30 с · Нахили голови в сторони — повільно нахиляй голову до правого плеча, повернися в центр і нахили до лівого. Не піднімай плечі й не натискай руками; рухайся плавно, без надмірної амплітуди.',
+    '30 с · Обертання плечима — руки вільно опущені. Піднімай плечі вгору, відводь назад і опускай, малюючи кола. Після кількох повторень зміни напрямок.',
+    '30 с · Колові рухи кистями — витягни руки перед собою, трохи зігни лікті. Повільно обертай кистями за годинниковою стрілкою, потім у протилежному напрямку. Передпліччя та плечі нерухомі.',
+    '30 с · Повороти грудного відділу — ноги на ширині плечей, руки зігнуті перед грудьми. Плавно повертай верхню частину корпуса вправо й вліво, не повертаючи таз і не відриваючи стопи.',
+    '30 с · Колові рухи тазом — ноги трохи ширше плечей, коліна злегка зігнуті, руки на поясі. Плавно веди таз вперед, вправо, назад і вліво. Після кількох обертань зміни напрямок.',
+    '30 с · Колові рухи колінами — стопи разом, коліна трохи зігнуті, долоні на колінах. Виконуй невеликі кола в один, потім у протилежний бік. Не присідай глибоко й не тисни руками.',
+    '30 с · Перекати стопи — ноги на ширині таза. Перенось вагу назад на п’яти, трохи піднімаючи передню частину стоп, а потім вперед на носки, піднімаючи п’яти. Повертайся в нейтральне положення.',
+  ],
 }
 
 const cooldown: ProgramBlock = {
@@ -118,7 +107,7 @@ export const programs: Record<ProgramId, Program> = {
       item('high-knees', 30),
       item('seated-bent-knee-tucks', 40),
     ],
-    warmup: warmups.a, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
   },
   b: {
     id: 'b', letter: 'B', title: 'Спина, корпус і мобільність', description: 'Силова робота ніг і плечей разом зі стабілізацією та координацією.', focus: 'Стабільність і координація', duration: '25–41 хв', tone: 'clay',
@@ -134,7 +123,7 @@ export const programs: Record<ProgramId, Program> = {
       item('knee-cross-touch', 80, { alternateSides: true }),
       item('seated-straight-leg-raise', 40),
     ],
-    warmup: warmups.b, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
   },
   c: {
     id: 'c', letter: 'C', title: 'Кардіо та витривалість', description: 'Крокові кардіорухи, робота корпуса й верхньої частини тіла без стрибків.', focus: 'Ритм і витривалість', duration: '24–40 хв', tone: 'sky',
@@ -150,7 +139,7 @@ export const programs: Record<ProgramId, Program> = {
       item('side-knee-raise', 80, { alternateSides: true }),
       item('wall-angels', 48),
     ],
-    warmup: warmups.c, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
+    warmup, cooldown, rounds: threeWeekStructure, restBetweenRoundsSeconds: 30,
   },
 }
 
@@ -167,7 +156,7 @@ export function estimateProgramSeconds(program: Program, phase: ProgramPhase, lo
   const betweenExercisesPerRound = program.exercises.slice(0, -1).reduce((total, exercise) => total + Math.round(exercise.restAfterSeconds * multiplier), 0)
   const betweenExercises = betweenExercisesPerRound * rounds
   const betweenRounds = Math.max(0, rounds - 1) * Math.round(program.restBetweenRoundsSeconds * multiplier)
-  const warmupSeconds = 2 * 60 + 30
+  const warmupSeconds = 4 * 60
   const cooldownSeconds = 4 * 60
   const setupSeconds = 2 * 60
   return work + betweenExercises + betweenRounds + warmupSeconds + cooldownSeconds + setupSeconds
