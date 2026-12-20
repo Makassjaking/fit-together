@@ -76,6 +76,12 @@ function getAudioContext() {
 
 /** Call directly from a tap/click so mobile browsers can unlock audio playback. */
 export function unlockAudio() {
+  if (canSpeak()) {
+    // iOS Safari may leave its speech queue paused after the page regains focus.
+    // Resume it inside the same direct tap that unlocks Web Audio.
+    try { window.speechSynthesis.resume() } catch { /* Retry on the next user tap. */ }
+    try { window.speechSynthesis.getVoices() } catch { /* The browser can load voices lazily. */ }
+  }
   const context = getAudioContext()
   if (context) {
     // iOS Safari can report `interrupted` after audio focus changes. Treat every
@@ -273,6 +279,18 @@ export function speakWorkoutText(text: string, settings = readAudioSettings(), e
   }
   let finishCurrent: (() => void) | null = null
   try {
+    // Safari can retain a stale utterance after interruption. Clear that native
+    // queue before speaking the latest cue so it cannot block every later cue.
+    if (pendingSpeechCount > 0 || window.speechSynthesis.paused) {
+      speechGeneration += 1
+      for (const timer of speechFinishTimers.values()) window.clearTimeout(timer)
+      speechFinishTimers.clear()
+      pendingSpeechCount = 0
+      estimatedSpeechEndAt = 0
+      window.speechSynthesis.cancel()
+      musicDuckReasons.delete('speech')
+      refreshMusicVolume()
+    }
     const voice = preferredVoice()
     const voiceLanguage = voice?.lang.replace(/_/g, '-').toLowerCase()
     const isUkrainian = Boolean(voiceLanguage && /^uk(?:-|$)/i.test(voiceLanguage))
