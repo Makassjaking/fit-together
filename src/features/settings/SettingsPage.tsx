@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/components/Icon'
 import { PageIntro } from '../../shared/components/PageIntro'
 import {
-  canSpeak, playWorkoutCue, readAudioSettings, speakWorkoutText, speechLanguage, unlockAudio,
+  canSpeak, playWorkoutCue, readAudioSettings, speakWorkoutText, unlockAudio, waitForSpeechLanguage,
   stopAudioForBackground, writeAudioSettings, type AudioSettings,
 } from './audioSettings'
 import './settings.css'
@@ -51,7 +51,7 @@ export function SettingsPage() {
       : 'Браузер не надав доступ до аудіо. Торкнися кнопки ще раз або перевір гучність пристрою.')
   }
 
-  const testVoice = () => {
+  const testVoice = async () => {
     unlockAudio()
     if (!canSpeak()) {
       setAudioStatus('У цьому браузері голосовий синтез недоступний. Звукові сигнали працюватимуть окремо.')
@@ -61,7 +61,12 @@ export function SettingsPage() {
       setAudioStatus('Гучність встановлена на 0%. Підніми повзунок, щоб почути голос.')
       return
     }
-    const language = speechLanguage()
+    setAudioStatus('Перевіряю доступні голоси браузера…')
+    const language = await waitForSpeechLanguage()
+    if (!language) {
+      setAudioStatus('Браузер не надав українського або англійського системного голосу. Перевір голоси мовлення у Windows; звукові сигнали працюватимуть окремо.')
+      return
+    }
     const played = speakWorkoutText('Наступна вправа: присідання. Тридцять секунд.', { ...settings, voiceEnabled: true }, 'Next exercise: squats. Thirty seconds.')
     setAudioStatus(played
       ? language === 'uk' ? 'Тестова підказка звучить українською.' : 'Український голос недоступний; тестова підказка звучить англійською.'

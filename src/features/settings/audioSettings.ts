@@ -247,16 +247,55 @@ function preferredVoice() {
 
 export function speechLanguage() {
   const voice = preferredVoice()
+  if (!voice) return null
   const language = voice?.lang.replace(/_/g, '-').toLowerCase()
-  // Chrome on Android can initially return no voices while loading its voice list.
-  // In that case still attempt the English system default instead of dropping speech.
-  return language?.startsWith('uk') ? 'uk' : 'en'
+  if (language?.startsWith('uk')) return 'uk'
+  if (language?.startsWith('en')) return 'en'
+  return null
 }
 
-export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text, onComplete?: () => void) {
+function waitForSpeechVoices(timeoutMs = 1800) {
+  const synth = window.speechSynthesis
+  if (synth.getVoices().length) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      window.clearTimeout(timer)
+      synth.removeEventListener('voiceschanged', onVoicesChanged)
+      resolve()
+    }
+    const onVoicesChanged = () => { if (synth.getVoices().length) finish() }
+    const timer = window.setTimeout(finish, timeoutMs)
+    synth.addEventListener('voiceschanged', onVoicesChanged)
+    void synth.getVoices()
+  })
+}
+
+export async function waitForSpeechLanguage() {
+  if (!canSpeak()) return null
+  const initial = speechLanguage()
+  if (initial) return initial
+  await waitForSpeechVoices()
+  return speechLanguage()
+}
+
+export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text, onComplete?: () => void, waitForVoices = true) {
   if (!settings.voiceEnabled || settings.volume <= 0 || document.visibilityState === 'hidden' || !canSpeak()) {
     onComplete?.()
     return false
+  }
+  if (waitForVoices && /Windows/i.test(navigator.userAgent) && window.speechSynthesis.getVoices().length === 0) {
+    const generation = speechGeneration
+    void waitForSpeechVoices().then(() => {
+      if (generation !== speechGeneration) {
+        onComplete?.()
+        return
+      }
+      speakWorkoutText(text, settings, englishText, onComplete, false)
+    })
+    return true
   }
   let finishCurrent: (() => void) | null = null
   try {
@@ -305,7 +344,6 @@ export function speakWorkoutText(text: string, settings = readAudioSettings(), e
     utterance.onend = finishSpeech
     utterance.onerror = finishSpeech
     pendingSpeechCount += 1
-    setWorkoutMusicDucked('speech', true)
     scheduleFallback(delayUntilFallback)
     window.speechSynthesis.speak(utterance)
     if (window.speechSynthesis.paused) window.speechSynthesis.resume()
