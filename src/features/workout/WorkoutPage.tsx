@@ -79,7 +79,9 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       const exercise = exercisesById[plan.exerciseId]
       const exerciseSeconds = Math.round(plan.secondsPerSet * (1 + next.intensityPercent / 100))
       playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
-      if (previous?.stage === 'warmupTransition' || (previous?.stage === 'warmup' && previous.warmupIndex === programs[next.programId].warmup.items.length - 1)) {
+      if (previous?.stage === 'mainTransition') {
+        speakWorkoutText(`Старт! ${exercise.name}. ${prescriptionAtLoad(plan, next.intensityPercent)}`, undefined, `Start! ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${exerciseSeconds} seconds.`)
+      } else if (previous?.stage === 'warmupTransition' || (previous?.stage === 'warmup' && previous.warmupIndex === programs[next.programId].warmup.items.length - 1)) {
         speakWorkoutText(`Основний блок. Починай: ${exercise.name}. ${prescriptionAtLoad(plan, next.intensityPercent)}`, undefined, `Main workout. Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${exerciseSeconds} seconds.`)
       } else if (previous?.stage !== 'intro') {
         speakWorkoutText(`Починай: ${exercise.name}. ${prescriptionAtLoad(plan, next.intensityPercent)}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${exerciseSeconds} seconds.`)
@@ -92,6 +94,13 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     if (next?.stage === 'warmupTransition' && previous?.stage === 'warmup') {
       playWorkoutCue('timerEnd')
       speakWorkoutText(`Далі: ${warmupLabel(next.programId, next.warmupIndex + 1)}. Приготуйся.`, undefined, `Next: ${warmupLabel(next.programId, next.warmupIndex + 1)}. Get ready.`)
+    }
+    if (next?.stage === 'mainTransition' && previous?.stage === 'warmup') {
+      playWorkoutCue('timerEnd')
+      const firstPlan = programs[next.programId].exercises[0]
+      const firstExercise = exercisesById[firstPlan.exerciseId]
+      const firstExerciseSeconds = Math.round(firstPlan.secondsPerSet * (1 + next.intensityPercent / 100))
+      speakWorkoutText(`Розминку завершено. Переходимо до основного блоку. Перша вправа — ${firstExercise.name}. ${prescriptionAtLoad(firstPlan, next.intensityPercent)}. Приготуйся.`, undefined, `Warmup complete. Moving to the main workout. First exercise: ${spokenExerciseNames[firstPlan.exerciseId] ?? 'exercise'}. ${firstExerciseSeconds} seconds. Get ready.`)
     }
     if (next?.stage === 'rest' && previous?.stage === 'exercise') {
       playWorkoutCue('restStart')
@@ -187,11 +196,8 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       return
     }
     if (session.stage === 'intro' && introStartPendingRef.current !== session.sessionId) beginFirstExercise(session)
-    else if (session.stage === 'warmup' || session.stage === 'warmupTransition') {
-      commit(session.stage === 'warmupTransition' && session.warmupIndex >= program.warmup.items.length - 1
-        ? beginWorkoutExercise(session, session.timerEndsAt)
-        : advanceWorkoutWarmup(session, program, session.timerEndsAt))
-    }
+    else if (session.stage === 'warmup' || session.stage === 'warmupTransition') commit(advanceWorkoutWarmup(session, program, session.timerEndsAt))
+    else if (session.stage === 'mainTransition') commit(beginWorkoutExercise(session, session.timerEndsAt))
     else if (session.stage === 'rest') commit(continueAfterRest(session, program, session.timerEndsAt))
     else if (session.stage === 'exercise' && program.exercises[session.exerciseIndex]?.tracking.kind === 'timer') {
       playWorkoutCue('timerEnd')
@@ -284,13 +290,14 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const showingRest = session.stage === 'rest' || (isPaused && pausedFrom === 'rest')
   const showingWarmup = session.stage === 'warmup' || (isPaused && pausedFrom === 'warmup')
   const showingWarmupTransition = session.stage === 'warmupTransition' || (isPaused && pausedFrom === 'warmupTransition')
+  const showingMainTransition = session.stage === 'mainTransition' || (isPaused && pausedFrom === 'mainTransition')
   const activeRecovery = showingRest && session.restMode === 'active'
   const showingIntro = session.stage === 'intro' || (isPaused && pausedFrom === 'intro')
   const currentIndex = showingRest && session.restTarget ? session.restTarget.exerciseIndex : session.exerciseIndex
   const nextSet = showingRest && session.restTarget ? session.restTarget.setNumber : session.setNumber
   const plan: ProgramExercise = program.exercises[currentIndex]
   const exercise = exercisesById[plan.exerciseId]
-  const timerIsRunning = (session.stage === 'exercise' && plan.tracking.kind === 'timer') || session.stage === 'rest' || session.stage === 'intro' || session.stage === 'warmup' || session.stage === 'warmupTransition'
+  const timerIsRunning = (session.stage === 'exercise' && plan.tracking.kind === 'timer') || session.stage === 'rest' || session.stage === 'intro' || session.stage === 'warmup' || session.stage === 'warmupTransition' || session.stage === 'mainTransition'
   const timerRemaining = session.stage === 'paused' ? session.pausedRemainingMs ?? 0 : session.timerEndsAt === null ? 0 : Math.max(0, session.timerEndsAt - now)
   const progress = workoutProgress(session, program, now)
 
@@ -305,7 +312,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   return <main className="workout-shell workout-active-shell">
     <header className="workout-active-topbar"><a href={`#/programs/${program.id}`} onClick={() => { if (session.stage !== 'paused' && session.stage !== 'complete') commit(pauseWorkout(session)) }}>FIT <b>TOGETHER · ЗГОРНУТИ</b></a><span>ТРЕНУВАННЯ {program.letter}</span><span className="workout-elapsed">{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</span></header>
     <div className="workout-active-content">
-      <div className="workout-progress-meta"><span>{showingRest ? 'Відпочинок перед наступним етапом' : showingIntro ? 'Підготовка до розминки' : showingWarmup || showingWarmupTransition ? `Розминка ${session.warmupIndex + 1} з ${program.warmup.items.length}` : `Вправа ${currentIndex + 1} з ${program.exercises.length}`}</span><span>{showingRest ? `Коло ${nextSet} з ${session.rounds}` : showingWarmup || showingWarmupTransition ? (showingWarmupTransition ? 'Підготуйся до наступного руху' : '30 секунд · без відпочинку') : `Коло ${session.setNumber} з ${session.rounds}`}</span></div>
+      <div className="workout-progress-meta"><span>{showingRest ? 'Відпочинок перед наступним етапом' : showingIntro ? 'Підготовка до розминки' : showingMainTransition ? 'Перехід до основного блоку' : showingWarmup || showingWarmupTransition ? `Розминка ${session.warmupIndex + 1} з ${program.warmup.items.length}` : `Вправа ${currentIndex + 1} з ${program.exercises.length}`}</span><span>{showingRest ? `Коло ${nextSet} з ${session.rounds}` : showingMainTransition ? 'Готуйся до першої вправи' : showingWarmup || showingWarmupTransition ? (showingWarmupTransition ? 'Підготуйся до наступного руху' : '30 секунд · без відпочинку') : `Коло ${session.setNumber} з ${session.rounds}`}</span></div>
       <div className="workout-progress-track" role="progressbar" aria-label="Прогрес тренування" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
 
       {showingWarmup || showingWarmupTransition ? <section className="workout-stage-card workout-warmup-stage">
@@ -318,6 +325,11 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
         <p className="eyebrow">{activeRecovery ? 'АКТИВНЕ ВІДНОВЛЕННЯ' : 'ЧАС ВІДНОВИТИ ДИХАННЯ'}</p><h1>{activeRecovery ? 'Хода на місці' : 'Відпочинок'}</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div>
         {timerRemaining <= 10_000 ? <div className="workout-rest-preview"><img src={exercise.illustration} alt="" /><div><span>НАСТУПНА ВПРАВА</span><strong>{exercise.name}</strong><small>{prescriptionAtLoad(plan, session.intensityPercent)}</small></div></div> : <p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p>}
         <p className="workout-rest-hint">{activeRecovery ? 'Крокуй спокійно, не піднімай коліна високо. Якщо дихання не встигає заспокоїтися — зупинись і відпочинь.' : 'Розслаб плечі, віднови дихання та підготуйся до наступного етапу.'}</p>
+      </section> : showingMainTransition ? <section className="workout-stage-card workout-intro-stage">
+        <p className="eyebrow">РОЗМИНКУ ЗАВЕРШЕНО · ОСНОВНИЙ БЛОК</p><h1>{exercise.name}</h1>
+        <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>
+        <p className="workout-instruction"><strong>Техніка:</strong> {exercise.steps[0]}</p>
+        <div className="workout-timer-panel"><span>{prescriptionAtLoad(plan, session.intensityPercent)} · після відліку почнеться вправа</span><strong className="workout-big-timer" role="timer" aria-live="off">{isPaused ? 'ПАУЗА' : formatWorkoutClock(timerRemaining)}</strong></div>
       </section> : showingIntro ? <section className="workout-stage-card workout-intro-stage">
         <p className="eyebrow">РОЗМИНКА · ПРИГОТУЙСЯ</p><h1>{warmupLabel(session.programId, 0)}</h1>
         <div className="workout-current-image"><img src={program.warmup.illustrationPaths?.[0]} alt="" /></div>
@@ -334,11 +346,11 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       <div className="workout-actions">
         {isPaused ? <button type="button" className="button button-dark workout-primary-action" onClick={() => { unlockAudio(); commit(resumeWorkout(session)) }}>Продовжити <Icon name="play" size={17} /></button>
           : <button type="button" className="button button-dark workout-primary-action" onClick={() => commit(pauseWorkout(session))}>Пауза <Icon name="pause" size={17} /></button>}
-        <button type="button" className="button button-outline workout-secondary-action" onClick={skip}>{showingRest ? 'Пропустити відпочинок' : showingIntro ? 'Почати зараз' : showingWarmup ? 'Пропустити рух' : showingWarmupTransition ? 'Пропустити перехід' : 'Пропустити вправу'}</button>
+        <button type="button" className="button button-outline workout-secondary-action" onClick={skip}>{showingRest ? 'Пропустити відпочинок' : showingIntro ? 'Почати зараз' : showingMainTransition ? 'Почати основний блок' : showingWarmup ? 'Пропустити рух' : showingWarmupTransition ? 'Пропустити перехід' : 'Пропустити вправу'}</button>
         <button type="button" className="workout-end-button" onClick={() => setShowExitConfirm(true)}>Завершити тренування</button>
       </div>
     </div>
     {showExitConfirm && <div className="workout-modal-backdrop"><section className="workout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="workout-confirm-title"><p className="eyebrow">ПІДТВЕРДЖЕННЯ</p><h2 id="workout-confirm-title">Завершити тренування зараз?</h2><p>Поточний прогрес збережеться у підсумку. Незавершені вправи буде позначено як пропущені.</p><div><button type="button" className="button button-outline" onClick={() => setShowExitConfirm(false)}>Продовжити заняття</button><button type="button" className="button button-dark" onClick={finishEarly}>Завершити</button></div></section></div>}
-    {timerIsRunning && <span className="sr-only" aria-live="polite">{showingRest ? `Відпочинок. Наступна вправа: ${exercise.name}` : showingIntro ? `Підготовка: ${warmupLabel(session.programId, 0)}. Старт за ${formatWorkoutClock(timerRemaining)}` : showingWarmup || showingWarmupTransition ? `${warmupLabel(session.programId, session.warmupIndex)}: ${formatWorkoutClock(timerRemaining)}` : `Таймер вправи: ${formatWorkoutClock(timerRemaining)}`}</span>}
+    {timerIsRunning && <span className="sr-only" aria-live="polite">{showingRest ? `Відпочинок. Наступна вправа: ${exercise.name}` : showingIntro ? `Підготовка: ${warmupLabel(session.programId, 0)}. Старт за ${formatWorkoutClock(timerRemaining)}` : showingMainTransition ? `Перехід до основного блоку. Перша вправа: ${exercise.name}. Старт за ${formatWorkoutClock(timerRemaining)}` : showingWarmup || showingWarmupTransition ? `${warmupLabel(session.programId, session.warmupIndex)}: ${formatWorkoutClock(timerRemaining)}` : `Таймер вправи: ${formatWorkoutClock(timerRemaining)}`}</span>}
   </main>
 }
