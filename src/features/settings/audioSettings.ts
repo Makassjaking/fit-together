@@ -160,10 +160,36 @@ export function resumeWorkoutMusic(programId?: 'a' | 'b' | 'c') {
 }
 
 export function stopWorkoutMusic() {
+  if (musicFadeTimer) window.clearInterval(musicFadeTimer)
+  musicFadeTimer = 0
   workoutMusic?.pause()
   if (workoutMusic) workoutMusic.currentTime = 0
   musicDuckReasons.clear()
   refreshMusicVolume()
+}
+
+export function fadeOutWorkoutMusic(durationMs = 4 * 60_000) {
+  if (!workoutMusic) return
+  if (musicFadeTimer) window.clearInterval(musicFadeTimer)
+  const startVolume = workoutMusic.volume
+  const startedAt = Date.now()
+  const audio = workoutMusic
+  musicFadeTimer = window.setInterval(() => {
+    if (workoutMusic !== audio) {
+      window.clearInterval(musicFadeTimer)
+      musicFadeTimer = 0
+      return
+    }
+    const progress = Math.min(1, Math.max(0, (Date.now() - startedAt) / durationMs))
+    audio.volume = startVolume * (1 - progress)
+    if (progress >= 1) {
+      window.clearInterval(musicFadeTimer)
+      musicFadeTimer = 0
+      audio.pause()
+      audio.currentTime = 0
+      musicDuckReasons.clear()
+    }
+  }, 1000)
 }
 
 const cueNotes: Record<WorkoutCue, number[]> = {
