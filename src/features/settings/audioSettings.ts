@@ -21,6 +21,7 @@ const activeOscillators = new Set<OscillatorNode>()
 const musicDuckReasons = new Set<string>()
 const MUSIC_VOLUME = 0.32
 const MUSIC_DUCK_VOLUME = 0.045
+const MUSIC_COUNTDOWN_VOLUME = 0.008
 let workoutMusic: HTMLAudioElement | null = null
 let musicFadeTimer = 0
 let speechGeneration = 0
@@ -91,7 +92,11 @@ export function unlockAudio() {
 function refreshMusicVolume() {
   if (!workoutMusic) return
   if (musicFadeTimer) window.clearInterval(musicFadeTimer)
-  const target = musicDuckReasons.size ? MUSIC_DUCK_VOLUME : MUSIC_VOLUME
+  const target = musicDuckReasons.has('countdown')
+    ? MUSIC_COUNTDOWN_VOLUME
+    : musicDuckReasons.size
+      ? MUSIC_DUCK_VOLUME
+      : MUSIC_VOLUME
   const start = workoutMusic.volume
   const steps = 6
   let step = 0
@@ -183,7 +188,8 @@ export function playWorkoutCue(cue: WorkoutCue, settings = readAudioSettings()) 
     oscillator.type = 'sine'
     oscillator.frequency.setValueAtTime(frequency, startAt)
     gain.gain.setValueAtTime(0.0001, startAt)
-    gain.gain.linearRampToValueAtTime((settings.volume / 100) * 0.12, startAt + 0.012)
+    const cueVolume = cue === 'countdown' ? 0.24 : 0.12
+    gain.gain.linearRampToValueAtTime((settings.volume / 100) * cueVolume, startAt + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration)
     oscillator.connect(gain)
     gain.connect(context.destination)

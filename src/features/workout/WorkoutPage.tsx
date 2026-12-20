@@ -65,7 +65,10 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
       if (previous?.stage !== 'intro') speakWorkoutText(`Починай: ${exercise.name}. ${plan.prescription}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
     }
-    if (next?.stage === 'rest' && previous?.stage === 'exercise') playWorkoutCue('restStart')
+    if (next?.stage === 'rest' && previous?.stage === 'exercise') {
+      playWorkoutCue('restStart')
+      speakWorkoutText('Відпочинок.', undefined, 'Rest.')
+    }
     if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
       stopWorkoutMusic()
       playWorkoutCue('workoutComplete')
