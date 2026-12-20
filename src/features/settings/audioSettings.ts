@@ -67,6 +67,18 @@ function getAudioContext() {
 export function unlockAudio() {
   const context = getAudioContext()
   if (context?.state === 'suspended') void context.resume().catch(() => undefined)
+  // Mobile browsers may require speech playback to be initiated by a user gesture.
+  // A silent utterance primes the speech engine without adding an audible prompt.
+  if (canSpeak()) {
+    try {
+      const warmup = new SpeechSynthesisUtterance(' ')
+      warmup.volume = 0
+      warmup.rate = 10
+      window.speechSynthesis.speak(warmup)
+    } catch {
+      // Speech can still work on the next explicit workout prompt.
+    }
+  }
 }
 
 const cueNotes: Record<WorkoutCue, number[]> = {
@@ -115,25 +127,29 @@ export function canSpeak() {
 function preferredVoice() {
   if (!canSpeak()) return null
   const voices = window.speechSynthesis.getVoices()
-  return voices.find((voice) => /^uk(?:-|$)/i.test(voice.lang))
-    ?? voices.find((voice) => /^en(?:-|$)/i.test(voice.lang))
+  const normalizedLanguage = (voice: SpeechSynthesisVoice) => voice.lang.replace(/_/g, '-').toLowerCase()
+  return voices.find((voice) => /^uk(?:-|$)/i.test(normalizedLanguage(voice)))
+    ?? voices.find((voice) => /^en(?:-|$)/i.test(normalizedLanguage(voice)))
     ?? null
 }
 
 export function speechLanguage() {
   const voice = preferredVoice()
-  return voice?.lang.toLowerCase().startsWith('uk') ? 'uk' : voice?.lang.toLowerCase().startsWith('en') ? 'en' : null
+  const language = voice?.lang.replace(/_/g, '-').toLowerCase()
+  // Chrome on Android can initially return no voices while loading its voice list.
+  // In that case still attempt the English system default instead of dropping speech.
+  return language?.startsWith('uk') ? 'uk' : 'en'
 }
 
 export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text) {
   if (!settings.voiceEnabled || settings.volume <= 0 || document.visibilityState === 'hidden' || !canSpeak()) return false
   try {
     const voice = preferredVoice()
-    if (!voice) return false
-    const isUkrainian = /^uk(?:-|$)/i.test(voice.lang)
+    const voiceLanguage = voice?.lang.replace(/_/g, '-').toLowerCase()
+    const isUkrainian = Boolean(voiceLanguage && /^uk(?:-|$)/i.test(voiceLanguage))
     const utterance = new SpeechSynthesisUtterance(isUkrainian ? text : englishText)
-    utterance.voice = voice
-    utterance.lang = voice.lang
+    if (voice) utterance.voice = voice
+    utterance.lang = voice?.lang ?? 'en-US'
     utterance.rate = 0.96
     utterance.pitch = 1
     utterance.volume = Math.min(1, Math.max(0, settings.volume / 100))
