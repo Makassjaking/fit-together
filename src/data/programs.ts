@@ -143,12 +143,13 @@ export function roundsForPhase(program: Program, phase: ProgramPhase) {
   return program.rounds[phase]
 }
 
-export function estimateProgramSeconds(program: Program, phase: ProgramPhase) {
+export function estimateProgramSeconds(program: Program, phase: ProgramPhase, loadPercent = 0) {
   const rounds = roundsForPhase(program, phase)
-  const work = program.exercises.reduce((total, exercise) => total + exercise.secondsPerSet, 0) * rounds
-  const betweenExercisesPerRound = program.exercises.slice(0, -1).reduce((total, exercise) => total + exercise.restAfterSeconds, 0)
+  const multiplier = 1 + Math.max(0, loadPercent) / 100
+  const work = program.exercises.reduce((total, exercise) => total + Math.round(exercise.secondsPerSet * multiplier), 0) * rounds
+  const betweenExercisesPerRound = program.exercises.slice(0, -1).reduce((total, exercise) => total + Math.round(exercise.restAfterSeconds * multiplier), 0)
   const betweenExercises = betweenExercisesPerRound * rounds
-  const betweenRounds = Math.max(0, rounds - 1) * program.restBetweenRoundsSeconds
+  const betweenRounds = Math.max(0, rounds - 1) * Math.round(program.restBetweenRoundsSeconds * multiplier)
   const warmupSeconds = 5 * 60
   const cooldownSeconds = 4 * 60
   const setupSeconds = 2 * 60

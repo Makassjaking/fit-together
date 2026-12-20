@@ -22,6 +22,7 @@ export type WorkoutHistoryRecord = {
   skippedExerciseIds: string[]
   completedSets: WorkoutSetResult[]
   rounds?: number
+  intensityPercent?: number
   completedExerciseIndices?: number[]
   completion: 'complete' | 'interrupted'
 }
@@ -46,6 +47,7 @@ export function createWorkoutHistoryRecord(session: WorkoutSession): WorkoutHist
     skippedExerciseIds: [...session.skippedExerciseIds],
     completedSets: [...session.completedSets],
     rounds: session.rounds,
+    intensityPercent: session.intensityPercent,
     completedExerciseIndices: [...(session.completedExerciseIndices ?? [])],
     completion: fullyCompleted ? 'complete' : 'interrupted',
   }

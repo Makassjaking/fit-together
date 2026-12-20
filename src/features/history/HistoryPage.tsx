@@ -34,7 +34,7 @@ export function HistoryPage() {
             <span className="history-record-chevron" aria-hidden="true">⌄</span>
           </summary>
           <div className="history-record-details">
-            <div className="history-record-summary"><span>Завершено вправ <b>{completedExerciseCount} / {program.exercises.length}</b></span><span>Частково виконано <b>{record.partiallyCompletedExerciseIds?.length ?? 0}</b></span><span>Пропущено <b>{record.skippedExerciseIds.length}</b></span><span>Завершено етапів <b>{record.completedSets.length}</b></span></div>
+            <div className="history-record-summary"><span>Завершено вправ <b>{completedExerciseCount} / {program.exercises.length}</b></span><span>Кола <b>{record.rounds ?? '—'}</b></span><span>Збільшення часу <b>+{record.intensityPercent ?? 0}%</b></span><span>Частково виконано <b>{record.partiallyCompletedExerciseIds?.length ?? 0}</b></span><span>Пропущено <b>{record.skippedExerciseIds.length}</b></span><span>Завершено етапів <b>{record.completedSets.length}</b></span></div>
             <h3>Виконані етапи</h3>
             {record.completedSets.length ? <ul>{record.completedSets.map((set, index) => {
               const exerciseName = historicalExerciseName(set.exerciseId)

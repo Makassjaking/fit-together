@@ -29,6 +29,13 @@ const spokenProgramTitles: Record<ProgramId, string> = {
   c: 'Cardio and endurance',
 }
 
+const loadOptions = [0, 15, 30, 45, 60, 75]
+
+function prescriptionAtLoad(plan: ProgramExercise, loadPercent: number) {
+  const seconds = Math.round(plan.secondsPerSet * (1 + loadPercent / 100))
+  return plan.prescription.replace(`${plan.secondsPerSet} секунд`, `${seconds} секунд`)
+}
+
 function WorkoutTopbar({ programId, active, onCollapse }: { programId: ProgramId; active: boolean; onCollapse?: () => void }) {
   return <header className="workout-topbar"><a href={`#/programs/${programId}`} onClick={onCollapse}><span aria-hidden="true">←</span> {active ? 'Згорнути заняття' : 'До програми'}</a><span className="workout-brand">FIT <b>TOGETHER</b></span></header>
 }
@@ -39,6 +46,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const [showExitConfirm, setShowExitConfirm] = useState(false)
   const [historySaveError, setHistorySaveError] = useState<string | null>(null)
   const [phase, setPhase] = useState<ProgramPhase>('weeks1to2')
+  const [loadPercent, setLoadPercent] = useState(0)
   const sessionRef = useRef(session)
   const introStartPendingRef = useRef<string | null>(null)
   sessionRef.current = session
@@ -63,7 +71,10 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       const plan = programs[next.programId].exercises[next.exerciseIndex]
       const exercise = exercisesById[plan.exerciseId]
       playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
-      if (previous?.stage !== 'intro') speakWorkoutText(`Починай: ${exercise.name}. ${plan.prescription}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
+      if (previous?.stage !== 'intro') {
+        const exerciseSeconds = Math.round(plan.secondsPerSet * (1 + next.intensityPercent / 100))
+        speakWorkoutText(`Починай: ${exercise.name}. ${prescriptionAtLoad(plan, next.intensityPercent)}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${exerciseSeconds} seconds.`)
+      }
     }
     if (next?.stage === 'rest' && previous?.stage === 'exercise') {
       playWorkoutCue('restStart')
@@ -215,10 +226,10 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     const previewProgram = requestedProgramId ? programs[requestedProgramId] : undefined
     if (!previewProgram) return <main className="workout-shell"><div className="workout-narrow"><h1>Немає активного заняття</h1><a className="button button-dark" href="#/programs">Обрати тренування <Icon name="arrow" size={16} /></a></div></main>
     const rounds = previewProgram.rounds[phase]
-    const estimate = estimateProgramSeconds(previewProgram, phase)
+    const estimate = estimateProgramSeconds(previewProgram, phase, loadPercent)
     return <main className="workout-shell"><WorkoutTopbar programId={previewProgram.id} active={false} /><div className="workout-start-layout">
-      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Період програми<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">Тижні 1–2 · 1 коло</option><option value="weeks3to4">Тижні 3–4 · 2 кола</option></select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Спочатку буде короткий вступ і показ першої вправи. Таймер запуститься після підготовки; музика відтворюється для обраної програми.</p></section>
-      <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{item.prescription} · відпочинок {item.restAfterSeconds} с</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
+      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Кількість кіл<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">1 коло</option><option value="weeks3to4">2 кола</option></select></label><label className="workout-phase-picker">Збільшення часу вправ і відпочинку<select value={loadPercent} onChange={(event) => setLoadPercent(Number(event.target.value))}>{loadOptions.map((percent) => <option value={percent} key={percent}>{percent}%{percent === 0 ? ' · без збільшення' : ''}</option>)}</select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds, Date.now(), loadPercent)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Відсоток незалежно змінює час кожної вправи та паузи, а кількість кіл задається окремо. Спочатку буде короткий вступ, потім запуск таймера.</p></section>
+      <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{prescriptionAtLoad(item, loadPercent)} · відпочинок {Math.round(item.restAfterSeconds * (1 + loadPercent / 100))} с</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
     </div></main>
   }
 
@@ -255,7 +266,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
 
       {showingRest ? <section className="workout-stage-card workout-rest-stage">
         <p className="eyebrow">ЧАС ВІДНОВИТИ ДИХАННЯ</p><h1>Відпочинок</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div>
-        {timerRemaining <= 10_000 ? <div className="workout-rest-preview"><img src={exercise.illustration} alt="" /><div><span>НАСТУПНА ВПРАВА</span><strong>{exercise.name}</strong><small>{plan.prescription}</small></div></div> : <p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p>}
+        {timerRemaining <= 10_000 ? <div className="workout-rest-preview"><img src={exercise.illustration} alt="" /><div><span>НАСТУПНА ВПРАВА</span><strong>{exercise.name}</strong><small>{prescriptionAtLoad(plan, session.intensityPercent)}</small></div></div> : <p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p>}
         <p className="workout-rest-hint">Можеш розслабити плечі та підготувати місце для наступного підходу.</p>
       </section> : showingIntro ? <section className="workout-stage-card workout-intro-stage">
         <p className="eyebrow">ПЕРША ВПРАВА · ПРИГОТУЙСЯ</p><h1>{exercise.name}</h1>
@@ -263,7 +274,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
         <p className="workout-instruction"><strong>Техніка:</strong> {exercise.steps[0]}</p>
         <div className="workout-timer-panel"><span>{isPaused ? 'Підготовку призупинено' : introStartPendingRef.current === session.sessionId ? 'Слухай стартову команду' : 'Тренування почнеться за'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{isPaused ? 'ПАУЗА' : introStartPendingRef.current === session.sessionId ? 'СТАРТ' : formatWorkoutClock(timerRemaining)}</strong></div>
       </section> : <section className="workout-stage-card">
-        <div className="workout-current-title"><div><p className="eyebrow">{exercise.groups[0]}</p><h1>{exercise.name}</h1></div><span className="workout-current-dose">{plan.prescription}</span></div>
+        <div className="workout-current-title"><div><p className="eyebrow">{exercise.groups[0]}</p><h1>{exercise.name}</h1></div><span className="workout-current-dose">{prescriptionAtLoad(plan, session.intensityPercent)}</span></div>
         <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>
         <p className="workout-instruction"><strong>Техніка:</strong> {exercise.steps[0]}</p>
         <div className="workout-timer-panel"><span>{plan.tracking.kind === 'timer' && plan.tracking.sideSeconds ? <>Зміни руку після {plan.tracking.sideSeconds} секунд</> : plan.tracking.kind === 'timer' && plan.tracking.alternateSides ? 'Рівномірно чергуй сторони до завершення таймера' : 'Виконуй рух у комфортному рівному темпі'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</strong></div>
