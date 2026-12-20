@@ -21,11 +21,14 @@ const activeOscillators = new Set<OscillatorNode>()
 const musicDuckReasons = new Set<string>()
 const MUSIC_VOLUME = 0.32
 const MUSIC_DUCK_VOLUME = 0.045
-const MUSIC_COUNTDOWN_VOLUME = 0.008
+const MUSIC_COUNTDOWN_VOLUME = MUSIC_DUCK_VOLUME
 let workoutMusic: HTMLAudioElement | null = null
 let musicFadeTimer = 0
 let speechGeneration = 0
-let speechFinishTimer = 0
+let speechJobId = 0
+let pendingSpeechCount = 0
+let estimatedSpeechEndAt = 0
+const speechFinishTimers = new Map<number, number>()
 
 export function readAudioSettings(): AudioSettings {
   try {
@@ -188,7 +191,7 @@ export function playWorkoutCue(cue: WorkoutCue, settings = readAudioSettings()) 
     oscillator.type = 'sine'
     oscillator.frequency.setValueAtTime(frequency, startAt)
     gain.gain.setValueAtTime(0.0001, startAt)
-    const cueVolume = cue === 'countdown' ? 0.24 : 0.12
+    const cueVolume = cue === 'countdown' ? 0.36 : 0.12
     gain.gain.linearRampToValueAtTime((settings.volume / 100) * cueVolume, startAt + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration)
     oscillator.connect(gain)
@@ -229,6 +232,7 @@ export function speakWorkoutText(text: string, settings = readAudioSettings(), e
     onComplete?.()
     return false
   }
+  let finishCurrent: (() => void) | null = null
   try {
     const voice = preferredVoice()
     const voiceLanguage = voice?.lang.replace(/_/g, '-').toLowerCase()
@@ -239,36 +243,60 @@ export function speakWorkoutText(text: string, settings = readAudioSettings(), e
     utterance.rate = 0.96
     utterance.pitch = 1
     utterance.volume = Math.min(1, Math.max(0, settings.volume / 100))
-    const generation = ++speechGeneration
+    const generation = speechGeneration
+    const jobId = ++speechJobId
     let speechFinished = false
-    if (speechFinishTimer) window.clearTimeout(speechFinishTimer)
     const finishSpeech = () => {
       if (generation !== speechGeneration || speechFinished) return
       speechFinished = true
-      if (speechFinishTimer) window.clearTimeout(speechFinishTimer)
-      speechFinishTimer = 0
-      musicDuckReasons.delete('speech')
-      refreshMusicVolume()
-      onComplete?.()
+      const timer = speechFinishTimers.get(jobId)
+      if (timer !== undefined) window.clearTimeout(timer)
+      speechFinishTimers.delete(jobId)
+      pendingSpeechCount = Math.max(0, pendingSpeechCount - 1)
+      try {
+        onComplete?.()
+      } finally {
+        if (pendingSpeechCount === 0) {
+          musicDuckReasons.delete('speech')
+          refreshMusicVolume()
+        }
+      }
     }
-    utterance.onstart = () => setWorkoutMusicDucked('speech', true)
+    finishCurrent = finishSpeech
+    const scheduleFallback = (delay: number) => {
+      const previousTimer = speechFinishTimers.get(jobId)
+      if (previousTimer !== undefined) window.clearTimeout(previousTimer)
+      speechFinishTimers.set(jobId, window.setTimeout(finishSpeech, delay))
+    }
+    const now = Date.now()
+    const estimatedDuration = Math.max(7_000, utterance.text.length * 140)
+    const delayUntilFallback = Math.max(0, estimatedSpeechEndAt - now) + estimatedDuration + 2_000
+    estimatedSpeechEndAt = Math.max(now, estimatedSpeechEndAt) + estimatedDuration
+    utterance.onstart = () => {
+      setWorkoutMusicDucked('speech', true)
+      scheduleFallback(estimatedDuration + 2_000)
+    }
     utterance.onend = finishSpeech
     utterance.onerror = finishSpeech
-    window.speechSynthesis.cancel()
+    pendingSpeechCount += 1
     setWorkoutMusicDucked('speech', true)
+    scheduleFallback(delayUntilFallback)
     window.speechSynthesis.speak(utterance)
-    speechFinishTimer = window.setTimeout(finishSpeech, Math.max(4_500, utterance.text.length * 75))
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume()
     return true
   } catch {
-    onComplete?.()
+    if (finishCurrent) finishCurrent()
+    else onComplete?.()
     return false
   }
 }
 
 export function stopAudioForBackground() {
   speechGeneration += 1
-  if (speechFinishTimer) window.clearTimeout(speechFinishTimer)
-  speechFinishTimer = 0
+  for (const timer of speechFinishTimers.values()) window.clearTimeout(timer)
+  speechFinishTimers.clear()
+  pendingSpeechCount = 0
+  estimatedSpeechEndAt = 0
   musicDuckReasons.clear()
   refreshMusicVolume()
   pauseWorkoutMusic()
