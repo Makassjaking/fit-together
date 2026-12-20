@@ -18,6 +18,13 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
 let audioContext: AudioContext | null = null
 let nextSoundAt = 0
 const activeOscillators = new Set<OscillatorNode>()
+const musicDuckReasons = new Set<string>()
+const MUSIC_VOLUME = 0.32
+const MUSIC_DUCK_VOLUME = 0.045
+let workoutMusic: HTMLAudioElement | null = null
+let musicFadeTimer = 0
+let speechGeneration = 0
+let speechFinishTimer = 0
 
 export function readAudioSettings(): AudioSettings {
   try {
@@ -81,6 +88,76 @@ export function unlockAudio() {
   }
 }
 
+function refreshMusicVolume() {
+  if (!workoutMusic) return
+  if (musicFadeTimer) window.clearInterval(musicFadeTimer)
+  const target = musicDuckReasons.size ? MUSIC_DUCK_VOLUME : MUSIC_VOLUME
+  const start = workoutMusic.volume
+  const steps = 6
+  let step = 0
+  musicFadeTimer = window.setInterval(() => {
+    step += 1
+    if (!workoutMusic) {
+      window.clearInterval(musicFadeTimer)
+      musicFadeTimer = 0
+      return
+    }
+    workoutMusic.volume = Math.min(1, Math.max(0, start + ((target - start) * step) / steps))
+    if (step >= steps) {
+      window.clearInterval(musicFadeTimer)
+      musicFadeTimer = 0
+    }
+  }, 35)
+}
+
+export function setWorkoutMusicDucked(reason: string, ducked: boolean) {
+  if (musicDuckReasons.has(reason) === ducked) return
+  if (ducked) musicDuckReasons.add(reason)
+  else musicDuckReasons.delete(reason)
+  refreshMusicVolume()
+}
+
+export function startWorkoutMusic(programId: 'a' | 'b' | 'c') {
+  try {
+    const source = `${import.meta.env.BASE_URL}music/program-${programId}.mp3`
+    if (!workoutMusic) {
+      workoutMusic = new Audio(source)
+      workoutMusic.preload = 'none'
+      workoutMusic.loop = true
+    } else if (!workoutMusic.src.endsWith(`/music/program-${programId}.mp3`)) {
+      workoutMusic.pause()
+      workoutMusic.src = source
+      workoutMusic.load()
+    }
+    workoutMusic.currentTime = 0
+    musicDuckReasons.clear()
+    refreshMusicVolume()
+    void workoutMusic.play().catch(() => undefined)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function pauseWorkoutMusic() {
+  workoutMusic?.pause()
+}
+
+export function resumeWorkoutMusic(programId?: 'a' | 'b' | 'c') {
+  if (!workoutMusic && programId) {
+    startWorkoutMusic(programId)
+    return
+  }
+  if (workoutMusic) void workoutMusic.play().catch(() => undefined)
+}
+
+export function stopWorkoutMusic() {
+  workoutMusic?.pause()
+  if (workoutMusic) workoutMusic.currentTime = 0
+  musicDuckReasons.clear()
+  refreshMusicVolume()
+}
+
 const cueNotes: Record<WorkoutCue, number[]> = {
   exerciseStart: [740],
   timerEnd: [587, 784],
@@ -141,8 +218,11 @@ export function speechLanguage() {
   return language?.startsWith('uk') ? 'uk' : 'en'
 }
 
-export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text) {
-  if (!settings.voiceEnabled || settings.volume <= 0 || document.visibilityState === 'hidden' || !canSpeak()) return false
+export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text, onComplete?: () => void) {
+  if (!settings.voiceEnabled || settings.volume <= 0 || document.visibilityState === 'hidden' || !canSpeak()) {
+    onComplete?.()
+    return false
+  }
   try {
     const voice = preferredVoice()
     const voiceLanguage = voice?.lang.replace(/_/g, '-').toLowerCase()
@@ -153,15 +233,39 @@ export function speakWorkoutText(text: string, settings = readAudioSettings(), e
     utterance.rate = 0.96
     utterance.pitch = 1
     utterance.volume = Math.min(1, Math.max(0, settings.volume / 100))
+    const generation = ++speechGeneration
+    let speechFinished = false
+    if (speechFinishTimer) window.clearTimeout(speechFinishTimer)
+    const finishSpeech = () => {
+      if (generation !== speechGeneration || speechFinished) return
+      speechFinished = true
+      if (speechFinishTimer) window.clearTimeout(speechFinishTimer)
+      speechFinishTimer = 0
+      musicDuckReasons.delete('speech')
+      refreshMusicVolume()
+      onComplete?.()
+    }
+    utterance.onstart = () => setWorkoutMusicDucked('speech', true)
+    utterance.onend = finishSpeech
+    utterance.onerror = finishSpeech
     window.speechSynthesis.cancel()
+    setWorkoutMusicDucked('speech', true)
     window.speechSynthesis.speak(utterance)
+    speechFinishTimer = window.setTimeout(finishSpeech, Math.max(4_500, utterance.text.length * 75))
     return true
   } catch {
+    onComplete?.()
     return false
   }
 }
 
 export function stopAudioForBackground() {
+  speechGeneration += 1
+  if (speechFinishTimer) window.clearTimeout(speechFinishTimer)
+  speechFinishTimer = 0
+  musicDuckReasons.clear()
+  refreshMusicVolume()
+  pauseWorkoutMusic()
   if (canSpeak()) window.speechSynthesis.cancel()
   if (audioContext) {
     for (const oscillator of activeOscillators) {

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { exercisesById } from '../../data/exercises'
 import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise, type ProgramPhase } from '../../data/programs'
 import { Icon } from '../../shared/components/Icon'
-import { playWorkoutCue, speakWorkoutText, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
+import { pauseWorkoutMusic, playWorkoutCue, resumeWorkoutMusic, setWorkoutMusicDucked, speakWorkoutText, startWorkoutMusic, stopAudioForBackground, stopWorkoutMusic, unlockAudio } from '../settings/audioSettings'
 import { createWorkoutHistoryRecord, readWorkoutHistory, saveWorkoutHistoryRecord } from '../history/workoutHistory'
 import {
-  completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
+  beginWorkoutExercise, completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
   finishWorkoutEarly, formatWorkoutClock, pauseWorkout, readWorkoutSession,
   resumeWorkout, saveWorkoutSession, skipWorkoutStep, workoutProgress, type WorkoutSession,
 } from './workoutSession'
@@ -23,6 +23,11 @@ const spokenExerciseNames: Record<string, string> = {
   'seated-straight-leg-raise': 'Seated straight-leg raises', 'seated-alternating-leg-moves': 'Seated leg open and close',
   'side-knee-raise': 'Standing side knee-to-elbow crunches',
 }
+const spokenProgramTitles: Record<ProgramId, string> = {
+  a: 'Full body',
+  b: 'Back, core and mobility',
+  c: 'Cardio and endurance',
+}
 
 function WorkoutTopbar({ programId, active, onCollapse }: { programId: ProgramId; active: boolean; onCollapse?: () => void }) {
   return <header className="workout-topbar"><a href={`#/programs/${programId}`} onClick={onCollapse}><span aria-hidden="true">←</span> {active ? 'Згорнути заняття' : 'До програми'}</a><span className="workout-brand">FIT <b>TOGETHER</b></span></header>
@@ -35,21 +40,34 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const [historySaveError, setHistorySaveError] = useState<string | null>(null)
   const [phase, setPhase] = useState<ProgramPhase>('weeks1to2')
   const sessionRef = useRef(session)
+  const introStartPendingRef = useRef<string | null>(null)
   sessionRef.current = session
 
   const commit = useCallback((next: WorkoutSession | null) => {
     const previous = sessionRef.current
+    const resumedIntro = previous?.stage === 'paused' && previous.pausedFrom === 'intro' && next?.stage === 'intro'
+    const enteredIntro = next?.stage === 'intro' && previous?.stage !== 'intro' && !resumedIntro
     const enteredExercise = next?.stage === 'exercise' && (!previous || previous.stage !== 'exercise'
       || previous.programId !== next.programId || previous.exerciseIndex !== next.exerciseIndex || previous.setNumber !== next.setNumber)
+    if (enteredIntro && next) {
+      const introProgram = programs[next.programId]
+      const firstPlan = introProgram.exercises[0]
+      const firstExercise = exercisesById[firstPlan.exerciseId]
+      startWorkoutMusic(next.programId)
+      speakWorkoutText(`Тренування ${introProgram.letter}: ${introProgram.title}. Перша вправа — ${firstExercise.name}. Приготуйся.`, undefined, `Workout ${introProgram.letter}: ${spokenProgramTitles[next.programId]}. First exercise: ${spokenExerciseNames[firstPlan.exerciseId] ?? 'exercise'}. Get ready.`)
+    }
+    if (next?.stage === 'intro' && resumedIntro) resumeWorkoutMusic(next.programId)
+    if (next && previous?.stage === 'paused' && next.stage !== 'intro' && next.stage !== 'paused') resumeWorkoutMusic(next.programId)
     if (enteredExercise && next) {
       const resumedFromRest = previous?.stage === 'rest' || (previous?.stage === 'paused' && previous.pausedFrom === 'rest')
       const plan = programs[next.programId].exercises[next.exerciseIndex]
       const exercise = exercisesById[plan.exerciseId]
       playWorkoutCue(resumedFromRest ? 'restEnd' : 'exerciseStart')
-      speakWorkoutText(`Починай: ${exercise.name}. ${plan.prescription}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
+      if (previous?.stage !== 'intro') speakWorkoutText(`Починай: ${exercise.name}. ${plan.prescription}`, undefined, `Start now: ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}. ${plan.secondsPerSet} seconds.`)
     }
     if (next?.stage === 'rest' && previous?.stage === 'exercise') playWorkoutCue('restStart')
     if (next?.stage === 'complete' && previous && previous.stage !== 'complete') {
+      stopWorkoutMusic()
       playWorkoutCue('workoutComplete')
       speakWorkoutText('Тренування завершено. Чудова робота!', undefined, 'Workout complete. Great work!')
       const record = createWorkoutHistoryRecord(next)
@@ -58,6 +76,8 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
         setHistorySaveError(result.ok ? null : result.error)
       }
     }
+    if (next?.stage === 'paused' && previous && previous.stage !== 'paused') pauseWorkoutMusic()
+    if (next?.stage !== 'intro') introStartPendingRef.current = null
     sessionRef.current = next
     setSession(next)
     saveWorkoutSession(next)
@@ -66,12 +86,22 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const activeSession = session && session.stage !== 'complete' ? session : null
   const effectiveProgramId = activeSession?.programId ?? session?.programId ?? requestedProgramId
   const program = effectiveProgramId ? programs[effectiveProgramId] : undefined
+  const beginFirstExercise = useCallback((introSession: WorkoutSession) => {
+    if (introStartPendingRef.current === introSession.sessionId) return
+    introStartPendingRef.current = introSession.sessionId
+    const plan = programs[introSession.programId].exercises[introSession.exerciseIndex]
+    const exercise = exercisesById[plan.exerciseId]
+    speakWorkoutText(`Старт! ${exercise.name}.`, undefined, `Start! ${spokenExerciseNames[plan.exerciseId] ?? 'exercise'}.`, () => {
+      const latest = sessionRef.current
+      if (latest?.sessionId === introSession.sessionId && latest.stage === 'intro') commit(beginWorkoutExercise(latest))
+    })
+  }, [commit])
 
   // Reopening a saved session restores it paused so stale timer deadlines do not
   // complete an exercise while the app was closed.
   useEffect(() => {
     const latest = sessionRef.current
-    if (latest && (latest.stage === 'exercise' || latest.stage === 'rest')) {
+    if (latest && (latest.stage === 'intro' || latest.stage === 'exercise' || latest.stage === 'rest')) {
       commit(pauseWorkout(latest, Date.now(), 'background'))
     }
   }, [commit])
@@ -92,14 +122,14 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
 
   useEffect(() => () => {
     const latest = sessionRef.current
-    if (latest && (latest.stage === 'exercise' || latest.stage === 'rest')) {
+    if (latest && (latest.stage === 'intro' || latest.stage === 'exercise' || latest.stage === 'rest')) {
       saveWorkoutSession(pauseWorkout(latest, Date.now(), 'background'))
     }
   }, [])
 
   useEffect(() => {
     if (!activeSession || !program || activeSession.stage === 'paused' || activeSession.stage === 'complete') return
-    const interval = window.setInterval(() => setNow(Date.now()), activeSession.stage === 'rest' || (program.exercises[activeSession.exerciseIndex]?.tracking.kind === 'timer') ? 200 : 1000)
+    const interval = window.setInterval(() => setNow(Date.now()), activeSession.stage === 'intro' || activeSession.stage === 'rest' || (program.exercises[activeSession.exerciseIndex]?.tracking.kind === 'timer') ? 200 : 1000)
     return () => window.clearInterval(interval)
   }, [activeSession?.stage, activeSession?.timerEndsAt, activeSession?.exerciseIndex, program])
 
@@ -111,17 +141,22 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       commit(pauseWorkout(session, Date.now(), 'background'))
       return
     }
-    if (session.stage === 'rest') commit(continueAfterRest(session, program, session.timerEndsAt))
+    if (session.stage === 'intro' && introStartPendingRef.current !== session.sessionId) beginFirstExercise(session)
+    else if (session.stage === 'rest') commit(continueAfterRest(session, program, session.timerEndsAt))
     else if (session.stage === 'exercise' && program.exercises[session.exerciseIndex]?.tracking.kind === 'timer') {
       playWorkoutCue('timerEnd')
       commit(completeWorkoutSet(session, program, session.timerEndsAt))
     }
-  }, [now, session, program, commit])
+  }, [now, session, program, commit, beginFirstExercise])
 
   const countdownCueRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!session || (session.stage !== 'exercise' && session.stage !== 'rest') || session.timerEndsAt === null || document.visibilityState === 'hidden') return
+    if (!session || (session.stage !== 'exercise' && session.stage !== 'rest') || session.timerEndsAt === null || document.visibilityState === 'hidden') {
+      setWorkoutMusicDucked('countdown', false)
+      return
+    }
     const secondsRemaining = Math.ceil((session.timerEndsAt - now) / 1000)
+    setWorkoutMusicDucked('countdown', secondsRemaining >= 1 && secondsRemaining <= 5)
     if (secondsRemaining < 1 || secondsRemaining > 5) return
     const key = `${session.sessionId}:${session.stage}:${session.exerciseIndex}:${session.setNumber}:${session.timerEndsAt}:${secondsRemaining}`
     if (countdownCueRef.current === key) return
@@ -148,12 +183,12 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       if (document.visibilityState !== 'hidden') return
       const latest = sessionRef.current
       stopAudioForBackground()
-      if (latest && (latest.stage === 'exercise' || latest.stage === 'rest')) commit(pauseWorkout(latest, Date.now(), 'background'))
+      if (latest && (latest.stage === 'intro' || latest.stage === 'exercise' || latest.stage === 'rest')) commit(pauseWorkout(latest, Date.now(), 'background'))
     }
     const pauseOnPageHide = () => {
       const latest = sessionRef.current
       stopAudioForBackground()
-      if (latest && (latest.stage === 'exercise' || latest.stage === 'rest')) commit(pauseWorkout(latest, Date.now(), 'background'))
+      if (latest && (latest.stage === 'intro' || latest.stage === 'exercise' || latest.stage === 'rest')) commit(pauseWorkout(latest, Date.now(), 'background'))
     }
     document.addEventListener('visibilitychange', pauseForBackground)
     window.addEventListener('pagehide', pauseOnPageHide)
@@ -179,7 +214,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     const rounds = previewProgram.rounds[phase]
     const estimate = estimateProgramSeconds(previewProgram, phase)
     return <main className="workout-shell"><WorkoutTopbar programId={previewProgram.id} active={false} /><div className="workout-start-layout">
-      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Період програми<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">Тижні 1–2 · 1 коло</option><option value="weeks3to4">Тижні 3–4 · 2 кола</option></select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Таймер кожної вправи стартує автоматично. Для рухів на дві сторони чергуй їх у власному темпі; прогрес зберігається на цьому пристрої.</p></section>
+      <section className={`workout-start-hero tone-${previewProgram.tone}`}><p className="eyebrow">ПЕРЕД СТАРТОМ · ПРОГРАМА {previewProgram.letter}</p><span className="program-letter">{previewProgram.letter}</span><h1>{previewProgram.title}</h1><p>{previewProgram.description}</p><label className="workout-phase-picker">Період програми<select value={phase} onChange={(event) => setPhase(event.target.value as ProgramPhase)}><option value="weeks1to2">Тижні 1–2 · 1 коло</option><option value="weeks3to4">Тижні 3–4 · 2 кола</option></select></label><div className="workout-start-stats"><div><strong>{previewProgram.exercises.length}</strong><span>вправ</span></div><div><strong>{rounds}</strong><span>{rounds === 1 ? 'коло' : 'кола'}</span></div><div><strong>{formatDuration(estimate)}</strong><span>орієнтовно</span></div></div><button className="button button-dark workout-start-button" type="button" onClick={() => { unlockAudio(); commit(createWorkoutSession(previewProgram.id, rounds)) }}>Почати зараз <Icon name="arrow" size={16} /></button><p className="workout-start-note">Спочатку буде короткий вступ і показ першої вправи. Таймер запуститься після підготовки; музика відтворюється для обраної програми.</p></section>
       <section className="workout-preview-list"><p className="eyebrow">ПЛАН ЗАНЯТТЯ</p><h2>Порядок вправ</h2><ol>{previewProgram.exercises.map((item, index) => <li key={item.exerciseId}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{exercisesById[item.exerciseId].name}</strong><small>{item.prescription} · відпочинок {item.restAfterSeconds} с</small></div></li>)}</ol><a className="workout-secondary-link" href={`#/programs/${previewProgram.id}`}>Повернутися до опису програми</a></section>
     </div></main>
   }
@@ -197,27 +232,33 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const isPaused = session.stage === 'paused'
   const pausedFrom = session.stage === 'paused' ? session.pausedFrom : null
   const showingRest = session.stage === 'rest' || (isPaused && pausedFrom === 'rest')
+  const showingIntro = session.stage === 'intro' || (isPaused && pausedFrom === 'intro')
   const currentIndex = showingRest && session.restTarget ? session.restTarget.exerciseIndex : session.exerciseIndex
   const nextSet = showingRest && session.restTarget ? session.restTarget.setNumber : session.setNumber
   const plan: ProgramExercise = program.exercises[currentIndex]
   const exercise = exercisesById[plan.exerciseId]
-  const timerIsRunning = (session.stage === 'exercise' && plan.tracking.kind === 'timer') || session.stage === 'rest'
+  const timerIsRunning = (session.stage === 'exercise' && plan.tracking.kind === 'timer') || session.stage === 'rest' || session.stage === 'intro'
   const timerRemaining = session.stage === 'paused' ? session.pausedRemainingMs ?? 0 : session.timerEndsAt === null ? 0 : Math.max(0, session.timerEndsAt - now)
   const progress = workoutProgress(session, program, now)
 
-  const skip = () => commit(skipWorkoutStep(session, program))
+  const skip = () => showingIntro ? beginFirstExercise(session) : commit(skipWorkoutStep(session, program))
   const finishEarly = () => commit(finishWorkoutEarly(session, program))
 
   return <main className="workout-shell workout-active-shell">
-    <header className="workout-active-topbar"><a href={`#/programs/${program.id}`} onClick={() => { if (session.stage === 'exercise' || session.stage === 'rest') commit(pauseWorkout(session)) }}>FIT <b>TOGETHER · ЗГОРНУТИ</b></a><span>ТРЕНУВАННЯ {program.letter}</span><span className="workout-elapsed">{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</span></header>
+    <header className="workout-active-topbar"><a href={`#/programs/${program.id}`} onClick={() => { if (session.stage === 'intro' || session.stage === 'exercise' || session.stage === 'rest') commit(pauseWorkout(session)) }}>FIT <b>TOGETHER · ЗГОРНУТИ</b></a><span>ТРЕНУВАННЯ {program.letter}</span><span className="workout-elapsed">{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</span></header>
     <div className="workout-active-content">
-      <div className="workout-progress-meta"><span>{showingRest ? 'Відпочинок перед наступним етапом' : `Вправа ${currentIndex + 1} з ${program.exercises.length}`}</span><span>{showingRest ? `Коло ${nextSet} з ${session.rounds}` : `Коло ${session.setNumber} з ${session.rounds}`}</span></div>
+      <div className="workout-progress-meta"><span>{showingRest ? 'Відпочинок перед наступним етапом' : showingIntro ? 'Підготовка до першої вправи' : `Вправа ${currentIndex + 1} з ${program.exercises.length}`}</span><span>{showingRest ? `Коло ${nextSet} з ${session.rounds}` : `Коло ${session.setNumber} з ${session.rounds}`}</span></div>
       <div className="workout-progress-track" role="progressbar" aria-label="Прогрес тренування" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>
 
       {showingRest ? <section className="workout-stage-card workout-rest-stage">
         <p className="eyebrow">ЧАС ВІДНОВИТИ ДИХАННЯ</p><h1>Відпочинок</h1><div className="workout-big-timer" role="timer" aria-live="off">{formatWorkoutClock(timerRemaining)}</div>
         {timerRemaining <= 10_000 ? <div className="workout-rest-preview"><img src={exercise.illustration} alt="" /><div><span>НАСТУПНА ВПРАВА</span><strong>{exercise.name}</strong><small>{plan.prescription}</small></div></div> : <p className="workout-rest-next">Далі: <strong>{exercise.name}</strong></p>}
         <p className="workout-rest-hint">Можеш розслабити плечі та підготувати місце для наступного підходу.</p>
+      </section> : showingIntro ? <section className="workout-stage-card workout-intro-stage">
+        <p className="eyebrow">ПЕРША ВПРАВА · ПРИГОТУЙСЯ</p><h1>{exercise.name}</h1>
+        <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>
+        <p className="workout-instruction"><strong>Техніка:</strong> {exercise.steps[0]}</p>
+        <div className="workout-timer-panel"><span>{isPaused ? 'Підготовку призупинено' : introStartPendingRef.current === session.sessionId ? 'Слухай стартову команду' : 'Тренування почнеться за'}</span><strong className="workout-big-timer" role="timer" aria-live="off">{isPaused ? 'ПАУЗА' : introStartPendingRef.current === session.sessionId ? 'СТАРТ' : formatWorkoutClock(timerRemaining)}</strong></div>
       </section> : <section className="workout-stage-card">
         <div className="workout-current-title"><div><p className="eyebrow">{exercise.groups[0]}</p><h1>{exercise.name}</h1></div><span className="workout-current-dose">{plan.prescription}</span></div>
         <div className="workout-current-image"><img src={exercise.illustration} alt={exercise.illustrationAlt} /></div>
@@ -229,11 +270,11 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
       <div className="workout-actions">
         {isPaused ? <button type="button" className="button button-dark workout-primary-action" onClick={() => { unlockAudio(); commit(resumeWorkout(session)) }}>Продовжити <Icon name="play" size={17} /></button>
           : <button type="button" className="button button-dark workout-primary-action" onClick={() => commit(pauseWorkout(session))}>Пауза <Icon name="pause" size={17} /></button>}
-        <button type="button" className="button button-outline workout-secondary-action" onClick={skip}>{showingRest ? 'Пропустити відпочинок' : 'Пропустити вправу'}</button>
+        <button type="button" className="button button-outline workout-secondary-action" onClick={skip}>{showingRest ? 'Пропустити відпочинок' : showingIntro ? 'Почати зараз' : 'Пропустити вправу'}</button>
         <button type="button" className="workout-end-button" onClick={() => setShowExitConfirm(true)}>Завершити тренування</button>
       </div>
     </div>
     {showExitConfirm && <div className="workout-modal-backdrop"><section className="workout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="workout-confirm-title"><p className="eyebrow">ПІДТВЕРДЖЕННЯ</p><h2 id="workout-confirm-title">Завершити тренування зараз?</h2><p>Поточний прогрес збережеться у підсумку. Незавершені вправи буде позначено як пропущені.</p><div><button type="button" className="button button-outline" onClick={() => setShowExitConfirm(false)}>Продовжити заняття</button><button type="button" className="button button-dark" onClick={finishEarly}>Завершити</button></div></section></div>}
-    {timerIsRunning && <span className="sr-only" aria-live="polite">{showingRest ? `Відпочинок. Наступна вправа: ${exercise.name}` : `Таймер вправи: ${formatWorkoutClock(timerRemaining)}`}</span>}
+    {timerIsRunning && <span className="sr-only" aria-live="polite">{showingRest ? `Відпочинок. Наступна вправа: ${exercise.name}` : showingIntro ? `Підготовка: ${exercise.name}. Старт за ${formatWorkoutClock(timerRemaining)}` : `Таймер вправи: ${formatWorkoutClock(timerRemaining)}`}</span>}
   </main>
 }

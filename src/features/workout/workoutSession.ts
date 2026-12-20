@@ -1,7 +1,7 @@
 import { programs, type Program, type ProgramId, type ProgramExercise } from '../../data/programs'
 import type { WorkoutSetResult } from '../history/workoutHistory'
 
-export type WorkoutStage = 'exercise' | 'rest' | 'paused' | 'complete'
+export type WorkoutStage = 'intro' | 'exercise' | 'rest' | 'paused' | 'complete'
 export type WorkoutCounts = number | { left: number; right: number }
 
 export type WorkoutSession = {
@@ -24,7 +24,7 @@ export type WorkoutSession = {
   activeSince: number | null
   timerEndsAt: number | null
   pausedRemainingMs: number | null
-  pausedFrom: 'exercise' | 'rest' | null
+  pausedFrom: 'intro' | 'exercise' | 'rest' | null
   pauseReason: 'manual' | 'background' | null
   restTarget: { exerciseIndex: number; setNumber: number } | null
   skippedStepKeys: string[]
@@ -38,7 +38,7 @@ export function readWorkoutSession(): WorkoutSession | null {
     if (!raw) return null
     const value = JSON.parse(raw) as Record<string, unknown>
     const programId = value.programId
-    if ((value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
+    if ((value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) || typeof programId !== 'string' || !Object.prototype.hasOwnProperty.call(programs, programId) || typeof value.stage !== 'string' || !['intro', 'exercise', 'rest', 'paused', 'complete'].includes(value.stage)) return null
     const parsed = value as unknown as Partial<WorkoutSession>
     const savedExerciseIds = Array.isArray(value.completedExerciseIds) ? value.completedExerciseIds.filter((id): id is string => typeof id === 'string') : []
     const migratedExerciseIndices = programs[programId as ProgramId].exercises.flatMap((exercise, index) => savedExerciseIds.includes(exercise.exerciseId) || (exercise.exerciseId === 'knee-push-up' && savedExerciseIds.includes('wall-push-up')) ? [index] : [])
@@ -92,9 +92,9 @@ export function createWorkoutSession(programId: ProgramId, rounds = 2, now = Dat
     ? `${programId}-${crypto.randomUUID()}`
     : `${programId}-${now}-${Math.random().toString(36).slice(2)}`
   return {
-    version: 4, sessionId, programId, stage: 'exercise', exerciseIndex: 0, setNumber: 1, rounds, counts: emptyCounts(first),
+    version: 4, sessionId, programId, stage: 'intro', exerciseIndex: 0, setNumber: 1, rounds, counts: emptyCounts(first),
     completedExerciseIds: [], completedExerciseIndices: [], partiallyCompletedExerciseIds: [], skippedExerciseIds: [], completedSets: [], startedAt: now, finishedAt: null,
-    activeElapsedMs: 0, activeSince: now, timerEndsAt: timerDeadline(first, now), pausedRemainingMs: null,
+    activeElapsedMs: 0, activeSince: now, timerEndsAt: now + 10_000, pausedRemainingMs: null,
     pausedFrom: null, pauseReason: null, restTarget: null, skippedStepKeys: [],
   }
 }
@@ -112,12 +112,18 @@ function finalize(session: WorkoutSession, now: number, skippedExerciseIds = ses
 }
 
 export function pauseWorkout(session: WorkoutSession, now = Date.now(), reason: 'manual' | 'background' = 'manual'): WorkoutSession {
-  if (session.stage !== 'exercise' && session.stage !== 'rest') return session
+  if (session.stage !== 'intro' && session.stage !== 'exercise' && session.stage !== 'rest') return session
   return {
     ...session, stage: 'paused', pausedFrom: session.stage, pauseReason: reason,
     pausedRemainingMs: session.timerEndsAt === null ? null : Math.max(0, session.timerEndsAt - now),
     activeElapsedMs: elapsedWorkoutMs(session, now), activeSince: null, timerEndsAt: null,
   }
+}
+
+export function beginWorkoutExercise(session: WorkoutSession, now = Date.now()): WorkoutSession {
+  if (session.stage !== 'intro') return session
+  const plan = programs[session.programId].exercises[session.exerciseIndex]
+  return { ...session, stage: 'exercise', activeSince: session.activeSince ?? now, timerEndsAt: timerDeadline(plan, now), pausedRemainingMs: null, pausedFrom: null, pauseReason: null }
 }
 
 export function resumeWorkout(session: WorkoutSession, now = Date.now()): WorkoutSession {
@@ -216,6 +222,7 @@ export function skipWorkoutStep(session: WorkoutSession, program: Program, now =
     return skipped.stage === 'complete' ? skipped : pauseWorkout(skipped, now, session.pauseReason ?? 'manual')
   }
   if (session.stage === 'rest') return continueAfterRest(session, program, now)
+  if (session.stage === 'intro') return beginWorkoutExercise(session, now)
   if (session.stage !== 'exercise') return session
 
   const currentId = program.exercises[session.exerciseIndex].exerciseId
