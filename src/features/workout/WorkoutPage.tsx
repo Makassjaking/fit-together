@@ -35,6 +35,10 @@ function warmupLabel(programId: ProgramId, index: number) {
   return programs[programId].warmup.items[index]?.replace(/^30 с · /, '').split(' — ')[0] ?? 'Розминка'
 }
 
+function warmupEnglishLabel(programId: ProgramId, index: number) {
+  return programs[programId].warmup.englishNames?.[index] ?? 'Warmup movement'
+}
+
 function warmupInstruction(programId: ProgramId, index: number) {
   return programs[programId].warmup.items[index]?.split(' — ').slice(1).join(' — ') ?? ''
 }
@@ -89,11 +93,11 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     }
     if (enteredWarmup && next) {
       playWorkoutCue(previous?.stage === 'warmupTransition' ? 'restEnd' : 'exerciseStart')
-      if (previous?.stage === 'intro') speakWorkoutText(`${warmupLabel(next.programId, next.warmupIndex)}. Тридцять секунд. Починай.`, undefined, `${warmupLabel(next.programId, next.warmupIndex)}. Thirty seconds. Begin.`)
+      if (previous?.stage === 'intro') speakWorkoutText(`${warmupLabel(next.programId, next.warmupIndex)}. Тридцять секунд. Починай.`, undefined, `${warmupEnglishLabel(next.programId, next.warmupIndex)}. Thirty seconds. Begin.`)
     }
     if (next?.stage === 'warmupTransition' && previous?.stage === 'warmup') {
       playWorkoutCue('timerEnd')
-      speakWorkoutText(`Далі: ${warmupLabel(next.programId, next.warmupIndex + 1)}. Приготуйся.`, undefined, `Next: ${warmupLabel(next.programId, next.warmupIndex + 1)}. Get ready.`)
+      speakWorkoutText(`Далі: ${warmupLabel(next.programId, next.warmupIndex + 1)}. Приготуйся.`, undefined, `Next: ${warmupEnglishLabel(next.programId, next.warmupIndex + 1)}. Get ready.`)
     }
     if (next?.stage === 'mainTransition' && previous?.stage === 'warmup') {
       playWorkoutCue('timerEnd')
