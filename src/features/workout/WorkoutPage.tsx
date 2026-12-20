@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { exercisesById } from '../../data/exercises'
 import { estimateProgramSeconds, formatDuration, programs, type ProgramId, type ProgramExercise, type ProgramPhase } from '../../data/programs'
 import { Icon } from '../../shared/components/Icon'
-import { fadeOutWorkoutMusic, pauseWorkoutMusic, playWorkoutCue, resumeWorkoutMusic, setWorkoutMusicDucked, speakWorkoutText, startWorkoutMusic, stopAudioForBackground, unlockAudio } from '../settings/audioSettings'
+import { fadeOutWorkoutMusic, pauseWorkoutMusic, playWorkoutCue, resumeWorkoutMusic, setWorkoutMusicDucked, speakWorkoutText, startWorkoutMusic, stopAudioForBackground, stopWorkoutMusic, unlockAudio } from '../settings/audioSettings'
 import { createWorkoutHistoryRecord, readWorkoutHistory, saveWorkoutHistoryRecord } from '../history/workoutHistory'
 import {
   advanceWorkoutWarmup, beginWorkoutExercise, beginWorkoutWarmup, completeWorkoutSet, continueAfterRest, createWorkoutSession, elapsedWorkoutMs,
@@ -69,7 +69,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
     if (enteredIntro && next) {
       const introProgram = programs[next.programId]
       startWorkoutMusic(next.programId)
-      speakWorkoutText(`Тренування ${introProgram.letter}: ${introProgram.title}. Починаємо універсальну розминку.`, undefined, `Workout ${introProgram.letter}: ${spokenProgramTitles[next.programId]}. We begin with the warmup.`)
+      speakWorkoutText(`Тренування ${introProgram.letter}: ${introProgram.title}. Стартуємо. Спершу універсальна розминка.`, undefined, `Workout ${introProgram.letter}: ${spokenProgramTitles[next.programId]}. Let's start. First, the warmup.`)
     }
     if (next?.stage === 'intro' && resumedIntro) resumeWorkoutMusic(next.programId)
     if (next && previous?.stage === 'paused' && next.stage !== 'intro' && next.stage !== 'paused') resumeWorkoutMusic(next.programId)
@@ -201,7 +201,7 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
 
   const countdownCueRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!session || !['exercise', 'rest', 'warmup', 'warmupTransition'].includes(session.stage) || session.timerEndsAt === null || document.visibilityState === 'hidden') {
+    if (!session || !['exercise', 'rest', 'warmup'].includes(session.stage) || session.timerEndsAt === null || document.visibilityState === 'hidden') {
       setWorkoutMusicDucked('countdown', false)
       return
     }
@@ -295,7 +295,12 @@ export function WorkoutPage({ requestedProgramId }: { requestedProgramId?: Progr
   const progress = workoutProgress(session, program, now)
 
   const skip = () => showingIntro ? beginFirstExercise(session) : commit(skipWorkoutStep(session, program))
-  const finishEarly = () => commit(finishWorkoutEarly(session, program))
+  const finishEarly = () => {
+    // An early exit must stop the track immediately. Normal completion keeps its
+    // agreed gradual fade during the cooldown summary.
+    stopWorkoutMusic()
+    commit(finishWorkoutEarly(session, program))
+  }
 
   return <main className="workout-shell workout-active-shell">
     <header className="workout-active-topbar"><a href={`#/programs/${program.id}`} onClick={() => { if (session.stage !== 'paused' && session.stage !== 'complete') commit(pauseWorkout(session)) }}>FIT <b>TOGETHER · ЗГОРНУТИ</b></a><span>ТРЕНУВАННЯ {program.letter}</span><span className="workout-elapsed">{formatDuration(Math.floor(elapsedWorkoutMs(session, now) / 1000))}</span></header>

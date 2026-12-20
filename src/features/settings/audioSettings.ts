@@ -266,48 +266,10 @@ export function speechLanguage() {
   return null
 }
 
-function waitForSpeechVoices(timeoutMs = 1800) {
-  const synth = window.speechSynthesis
-  if (synth.getVoices().length) return Promise.resolve()
-  return new Promise<void>((resolve) => {
-    let done = false
-    const finish = () => {
-      if (done) return
-      done = true
-      window.clearTimeout(timer)
-      synth.removeEventListener('voiceschanged', onVoicesChanged)
-      resolve()
-    }
-    const onVoicesChanged = () => { if (synth.getVoices().length) finish() }
-    const timer = window.setTimeout(finish, timeoutMs)
-    synth.addEventListener('voiceschanged', onVoicesChanged)
-    void synth.getVoices()
-  })
-}
-
-export async function waitForSpeechLanguage() {
-  if (!canSpeak()) return null
-  const initial = speechLanguage()
-  if (initial) return initial
-  await waitForSpeechVoices()
-  return speechLanguage()
-}
-
-export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text, onComplete?: () => void, waitForVoices = true) {
+export function speakWorkoutText(text: string, settings = readAudioSettings(), englishText = text, onComplete?: () => void) {
   if (!settings.voiceEnabled || settings.volume <= 0 || document.visibilityState === 'hidden' || !canSpeak()) {
     onComplete?.()
     return false
-  }
-  if (waitForVoices && /Windows/i.test(navigator.userAgent) && window.speechSynthesis.getVoices().length === 0) {
-    const generation = speechGeneration
-    void waitForSpeechVoices().then(() => {
-      if (generation !== speechGeneration) {
-        onComplete?.()
-        return
-      }
-      speakWorkoutText(text, settings, englishText, onComplete, false)
-    })
-    return true
   }
   let finishCurrent: (() => void) | null = null
   try {
